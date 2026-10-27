@@ -36,7 +36,11 @@ export function createApp() {
     crossOriginResourcePolicy: false,
     contentSecurityPolicy: {
       directives: {
-        'frame-src': ["'self'", 'https://www.google.com'],          // Maps embed
+        'frame-src': [
+          "'self'",
+          'https://www.google.com',        // Maps embed
+          'https://calendar.google.com',   // Calendar embed (CalendarSection)
+        ],
         'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
         'font-src': ["'self'", 'https://fonts.gstatic.com'],
         'img-src': ["'self'", 'data:', 'https:'],                   // data: banners
