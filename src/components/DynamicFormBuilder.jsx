@@ -126,6 +126,7 @@ const DynamicFormBuilder = ({
       ...src,
       id: Date.now() + Math.random(),
       key: undefined,
+      fieldKey: undefined, // a copy is a new question → gets its own stored key
       options: Array.isArray(src.options) ? [...src.options] : src.options,
     };
     setExpanded((prev) => new Set(prev).add(dup.id));

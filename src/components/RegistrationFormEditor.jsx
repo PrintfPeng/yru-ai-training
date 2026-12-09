@@ -42,6 +42,9 @@ export const schemaToEditorState = (activity) => {
       required: !!f.required,
       options: f.options?.length ? f.options : ['ตัวเลือก 1'],
       ...(f.core && f.key ? { key: f.key } : {}),
+      // Custom questions keep the key they were saved with, so answers already
+      // stored under it stay attached to this question after reorder/insert/delete.
+      ...(!f.core && f.key ? { fieldKey: f.key } : {}),
       ...(f.allowOther ? { allowOther: true } : {}),
       ...(typeof f.showInPublicList === 'boolean' ? { showInPublicList: f.showInPublicList } : {}),
     }));
@@ -59,13 +62,34 @@ export const schemaToEditorState = (activity) => {
 };
 
 // editor state → payload fields for activitiesApi (create/update)
+// A short key that is never reused: registrants' answers (form_data) are stored
+// by key, so a key must keep meaning the same question for the form's lifetime.
+// (The old `custom_${index}` shifted whenever questions were reordered, inserted
+// or deleted, so saved answers showed up under the wrong question.)
+const newFieldKey = (taken) => {
+  let k;
+  do {
+    k = `q_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  } while (taken.has(k));
+  taken.add(k);
+  return k;
+};
+
 export const editorStateToPayload = (state) => {
   const { regType, teamCertMode, teamMax, questions } = state;
+  // Keys already in use (core + saved custom). A duplicated saved key (shouldn't
+  // happen, but guard it) is treated as new for the second occurrence.
+  const taken = new Set();
+  const keys = questions.map((q) => {
+    const k = q.key || q.fieldKey;
+    if (k && !taken.has(k)) { taken.add(k); return k; }
+    return null;
+  });
   const register_form_schema = questions.length ? {
     fields: questions.map((q, i) => ({
-      // Short, stable-within-this-save key (q.id is long → blew past the 40-char
-      // limit). Core fields keep their reserved key; custom ones get custom_N.
-      key:      q.key || `custom_${i}`,
+      // Core fields keep their reserved key; custom ones keep the key they were
+      // saved with, and new ones get a fresh never-reused key.
+      key:      keys[i] || newFieldKey(taken),
       type:     q.type,
       label:    q.question,
       required: !!q.required,

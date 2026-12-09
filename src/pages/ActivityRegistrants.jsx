@@ -32,6 +32,9 @@ const inputCls =
 
 // Map Thai UI status labels ⇄ API enum values
 const STATUS_UI_TO_API = { 'รอตรวจสอบ': 'pending', 'อนุมัติ': 'confirmed', 'ปฏิเสธ': 'cancelled' };
+// Background refresh interval for the registrant table (realtime view).
+const REFRESH_MS = 15000;
+
 const STATUS_API_TO_UI = { pending: 'รอตรวจสอบ', confirmed: 'อนุมัติ', attended: 'อนุมัติ', cancelled: 'ปฏิเสธ' };
 
 // Client-side CSV export — no backend endpoint needed. Uses UTF-8 BOM so
@@ -40,36 +43,65 @@ const csvEscape = (v) => {
   const s = v == null ? '' : String(v);
   return `"${s.replace(/"/g, '""')}"`;
 };
-const CORE_FORM_KEYS = new Set(['prefix', 'first_name', 'last_name', 'phone', 'email']);
-
 const parseSchema = (s) => {
   if (!s) return null;
   if (typeof s === 'object') return s;
   try { return JSON.parse(s); } catch { return null; }
 };
 
-// Non-core questions of the registration form, in form order, with their
-// current labels. Shared by the table and the CSV so both match the form.
-function customFieldsOf(schema) {
+const cleanLabel = (l) => String(l || '').replace(/^สมาชิกคนที่\s*\d+\s*·\s*/, '').trim();
+
+// The 5 identity questions of a registration form (see makeRegistrationDefaults).
+// Used when a saved form doesn't ask one of them.
+const IDENTITY_COLUMNS = [
+  { key: 'prefix',     label: 'คำนำหน้าชื่อ' },
+  { key: 'first_name', label: 'ชื่อ' },
+  { key: 'last_name',  label: 'นามสกุล' },
+  { key: 'phone',      label: 'เบอร์โทรศัพท์' },
+  { key: 'email',      label: 'อีเมล' },
+];
+
+// Table/CSV columns = the registration form's questions, in form order, with
+// their current labels (คำนำหน้าชื่อ included). Shared by the table and the CSV
+// so both always match the form.
+function formColumns(schema, rows = []) {
   const seen = new Set();
-  const out = [];
+  const cols = [];
   for (const f of (parseSchema(schema)?.fields || [])) {
-    if (!f.key || CORE_FORM_KEYS.has(f.key) || seen.has(f.key)) continue;
+    if (!f.key || seen.has(f.key)) continue;
     seen.add(f.key);
-    out.push({ key: f.key, label: String(f.label || f.key).replace(/^สมาชิกคนที่\s*\d+\s*·\s*/, '') });
+    cols.push({ key: f.key, label: cleanLabel(f.label) || f.key });
   }
-  return out;
+  // Data the form doesn't ask for but some registrant has (older forms,
+  // admin-added registrants): shown after the form's own questions.
+  const extra = IDENTITY_COLUMNS.filter((c) => !seen.has(c.key) && rows.some((r) => r[c.key]));
+  if (!seen.has('organization') && rows.some((r) => r.organization)) {
+    extra.push({ key: 'organization', label: 'ชื่อโรงเรียน หรือ หน่วยงาน' });
+  }
+  if (!seen.has('position') && rows.some((r) => r.position)) {
+    extra.push({ key: 'position', label: 'ตำแหน่ง' });
+  }
+  return [...cols, ...extra];
 }
 
-// Answer for a form question: the registrant's form_data first, then the
-// participant's own column (organization/position) for older registrations.
+// Fields stored on the participant record. The admin edit dialog updates the
+// participant, not the submitted answers, so these read the participant first
+// to show edits right away, then fall back to the submitted answer.
+const PARTICIPANT_KEYS = ['prefix', 'first_name', 'last_name', 'phone', 'email', 'organization', 'position'];
+
+const formatAnswer = (v) => {
+  if (v == null) return '';
+  if (Array.isArray(v)) return v.filter((x) => x != null && x !== '').join(', ');
+  if (typeof v === 'boolean') return v ? 'ใช่' : 'ไม่ใช่';
+  if (typeof v === 'object') {
+    return Object.entries(v).map(([k, x]) => `${k}: ${formatAnswer(x)}`).join('; ');
+  }
+  return String(v);
+};
+
 const fieldValue = (r, key) => {
-  const v = r.formData?.[key];
-  if (Array.isArray(v)) return v.join(', ');
-  if (v != null && v !== '') return v;
-  if (key === 'organization') return r.organization || '';
-  if (key === 'position') return r.position || '';
-  return '';
+  if (PARTICIPANT_KEYS.includes(key) && r[key] != null && r[key] !== '') return String(r[key]);
+  return formatAnswer(r.formData?.[key]);
 };
 
 // Excel turns digit strings into numbers (0812345678 → 8.12E+08, leading zero
@@ -80,27 +112,16 @@ const asExcelText = (v) => (v ? `="${String(v).replace(/"/g, '')}"` : '');
 // (form schema) and registrants right before calling this.
 function exportCsv(activity, rows) {
   const isTeam = activity?.registration_type === 'team';
-  const custom = customFieldsOf(activity?.register_form_schema);
-  const keys = new Set(custom.map((c) => c.key));
-  // Keep organization / position even when the form has no such question,
-  // as long as some registrant has a value (admin-added or older records).
-  if (!keys.has('organization') && rows.some((r) => r.organization)) {
-    custom.push({ key: 'organization', label: 'ชื่อโรงเรียน หรือ หน่วยงาน' });
-  }
-  if (!keys.has('position') && rows.some((r) => r.position)) {
-    custom.push({ key: 'position', label: 'ตำแหน่ง' });
-  }
+  const cols = formColumns(activity?.register_form_schema, rows);
 
   const headers = [
     ...(isTeam ? ['ชื่อทีม'] : []),
-    'ชื่อ - นามสกุล', 'อีเมล', 'เบอร์โทร',
-    ...custom.map((c) => c.label),
+    ...cols.map((c) => c.label),
     'วันที่สมัคร', 'สถานะ', 'เลขเกียรติบัตร', 'หมายเหตุ',
   ];
   const body = rows.map((r) => [
     ...(isTeam ? [r.teamName] : []),
-    r.fullName, r.email, asExcelText(r.phone),
-    ...custom.map((c) => fieldValue(r, c.key)),
+    ...cols.map((c) => (c.key === 'phone' ? asExcelText(fieldValue(r, c.key)) : fieldValue(r, c.key))),
     r.registeredAtFull || r.registeredAt, r.status, r.certificateCode, r.note,
   ].map(csvEscape).join(','));
   const csv = '﻿' + [headers.map(csvEscape).join(','), ...body].join('\r\n');
@@ -130,7 +151,8 @@ const ActivityRegistrants = ({ activity, onBack, embedded = false }) => {
   const normalize = (r) => ({
     id: r.id,
     participant_id: r.participant_id,
-    fullName: `${r.first_name} ${r.last_name}`.trim(),
+    fullName: `${r.first_name || ''} ${r.last_name || ''}`.trim(),
+    prefix: r.prefix,
     first_name: r.first_name,
     last_name: r.last_name,
     email: r.email,
@@ -140,7 +162,7 @@ const ActivityRegistrants = ({ activity, onBack, embedded = false }) => {
     teamName: r.team_name || '',
     certificateCode: r.certificate_code || '',
     registeredAt: r.registered_at ? new Date(r.registered_at).toLocaleDateString('th-TH') : '',
-    // วันที่ + เวลาที่สมัคร สำหรับ CSV เช่น "9 ธ.ค. 2569 14:05" (Excel ไม่แปลงเป็นวันที่ จึงไม่ขึ้น ######)
+    // วันที่ + เวลาที่สมัคร เช่น "9 ธ.ค. 2569 14:05" (ใน CSV Excel ไม่แปลงเป็นวันที่ จึงไม่ขึ้น ######)
     registeredAtFull: r.registered_at
       ? new Date(r.registered_at).toLocaleString('th-TH', {
           day: 'numeric', month: 'short', year: 'numeric',
@@ -151,30 +173,70 @@ const ActivityRegistrants = ({ activity, onBack, embedded = false }) => {
     note: r.note,
     formData: (r.form_data && typeof r.form_data === 'object')
       ? r.form_data
-      : (() => { try { return JSON.parse(r.form_data); } catch { return {}; } })(),
+      : (() => { try { return JSON.parse(r.form_data) || {}; } catch { return {}; } })(),
     _apiStatus: r.registration_status,
   });
 
-  const reload = () => {
-    setLoading(true);
-    setLoadError(null);
-    registrationsApi.listForActivity(activity.id)
-      .then((rows) => setRegistrants((rows || []).map(normalize)))
-      .catch((e) => setLoadError(e))
-      .finally(() => setLoading(false));
+  // Latest activity row (form questions/labels), refreshed with the list so a
+  // form edit shows up here without leaving the page.
+  const [liveActivity, setLiveActivity] = useState(null);
+  const [lastSync, setLastSync] = useState(null);
+
+  // silent = background refresh: no spinner, and a failed poll keeps the data
+  // already on screen instead of replacing it with an error.
+  const reload = async ({ silent = false } = {}) => {
+    if (!silent) { setLoading(true); setLoadError(null); }
+    try {
+      const [rows, fresh] = await Promise.all([
+        registrationsApi.listForActivity(activity.id),
+        activitiesApi.getById(activity.id).catch(() => null),
+      ]);
+      const all = (rows || []).map(normalize);
+      setRegistrants(all);
+      if (fresh) setLiveActivity(fresh);
+      setLastSync(new Date());
+      setLoadError(null);
+      return { all, fresh };
+    } catch (e) {
+      if (!silent) setLoadError(e);
+      throw e;
+    } finally {
+      if (!silent) setLoading(false);
+    }
   };
-  useEffect(() => { reload(); }, [activity.id]);
+  useEffect(() => {
+    setLiveActivity(null);
+    reload().catch(() => {});
+  }, [activity.id]);
+
+  // Realtime: refresh every 15 s while the tab is visible, and right away when
+  // the admin comes back to the tab/window.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') reload({ silent: true }).catch(() => {});
+    };
+    const timer = setInterval(refresh, REFRESH_MS);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [activity.id]);
 
   const statuses = ['ทั้งหมด', 'รอตรวจสอบ', 'อนุมัติ', 'ปฏิเสธ'];
 
+  const matchesSearch = (r, q) =>
+    !q ||
+    r.fullName.toLowerCase().includes(q) ||
+    (r.email || '').toLowerCase().includes(q) ||
+    (r.phone || '').includes(q) ||
+    (r.organization || '').toLowerCase().includes(q);
+
   const filtered = useMemo(() => {
-    const q = searchQuery.toLowerCase();
-    return registrants.filter((r) =>
-      !q ||
-      r.fullName.toLowerCase().includes(q) ||
-      r.email.toLowerCase().includes(q) ||
-      (r.organization || '').toLowerCase().includes(q)
-    );
+    const q = searchQuery.trim().toLowerCase();
+    return registrants.filter((r) => matchesSearch(r, q));
   }, [registrants, searchQuery]);
 
   const counts = useMemo(
@@ -187,21 +249,19 @@ const ActivityRegistrants = ({ activity, onBack, embedded = false }) => {
     [registrants]
   );
 
-  // Custom columns from this activity's registration form (non-core questions).
-  // Different activities name fields differently (หน่วยงาน vs ต้นสังกัด), so we
-  // derive the columns from the schema and read values out of each row's
-  // form_data instead of a fixed column.
-  const customFields = useMemo(
-    () => customFieldsOf(activity?.raw?.register_form_schema || activity?.register_form_schema),
-    [activity]
+  const current = liveActivity || activity?.raw || activity;
+  const isTeam = current?.registration_type === 'team';
+  // Columns follow the registration form's questions, in its order.
+  const columns = useMemo(
+    () => formColumns(current?.register_form_schema, registrants),
+    [current, registrants]
   );
 
   const [hiddenCols, setHiddenCols] = useState(new Set());
   const toggleCol = (key) => setHiddenCols((prev) => {
     const n = new Set(prev); n.has(key) ? n.delete(key) : n.add(key); return n;
   });
-  const visibleCustom = customFields.filter((f) => !hiddenCols.has(f.key));
-  const cellValue = fieldValue;
+  const visibleColumns = columns.filter((c) => !hiddenCols.has(c.key));
 
   // Export always re-fetches the activity (latest form questions/labels) and
   // its registrants, so the file reflects the database at the moment of click.
@@ -209,24 +269,15 @@ const ActivityRegistrants = ({ activity, onBack, embedded = false }) => {
   const handleExport = async () => {
     setExporting(true);
     try {
-      const [fresh, rows] = await Promise.all([
-        activitiesApi.getById(activity.id),
-        registrationsApi.listForActivity(activity.id),
-      ]);
-      const all = (rows || []).map(normalize);
-      setRegistrants(all); // keep the on-screen table in step with the file
-      const q = searchQuery.toLowerCase();
-      const picked = all.filter((r) =>
-        !q ||
-        r.fullName.toLowerCase().includes(q) ||
-        (r.email || '').toLowerCase().includes(q) ||
-        (r.organization || '').toLowerCase().includes(q)
-      );
+      const { all, fresh } = await reload({ silent: true });
+      const q = searchQuery.trim().toLowerCase();
+      const picked = all.filter((r) => matchesSearch(r, q));
       if (picked.length === 0) {
         toast.error('ไม่มีผู้ลงทะเบียนให้ส่งออก', { title: 'ส่งออกไม่สำเร็จ' });
         return;
       }
-      exportCsv({ ...(activity.raw || {}), ...fresh, title: fresh?.title || activity.title }, picked);
+      const base = fresh || current;
+      exportCsv({ ...base, title: base?.title || activity.title }, picked);
     } catch (e) {
       toast.error(errorMessage(e, 'ส่งออก CSV ไม่สำเร็จ'), { title: 'ส่งออกไม่สำเร็จ' });
     } finally {
@@ -237,7 +288,7 @@ const ActivityRegistrants = ({ activity, onBack, embedded = false }) => {
   const updateStatus = async (id, uiStatus) => {
     try {
       await registrationsApi.updateStatus(id, STATUS_UI_TO_API[uiStatus] || uiStatus);
-      reload();
+      reload().catch(() => {});
     } catch (e) {
       toast.error(errorMessage(e, 'เปลี่ยนสถานะไม่สำเร็จ'), { title: 'ไม่สำเร็จ' });
     }
@@ -264,7 +315,7 @@ const ActivityRegistrants = ({ activity, onBack, embedded = false }) => {
         updated.note ?? undefined
       );
       setEditing(null);
-      reload();
+      reload().catch(() => {});
       toast.success('บันทึกการแก้ไขเรียบร้อยแล้ว', { title: 'สำเร็จ' });
     } catch (e) {
       toast.error(errorMessage(e, 'บันทึกไม่สำเร็จ'), { title: 'บันทึกไม่สำเร็จ' });
@@ -284,7 +335,7 @@ const ActivityRegistrants = ({ activity, onBack, embedded = false }) => {
         position:     data.position || null,
       }, data.note || null);
       setAdding(false);
-      reload();
+      reload().catch(() => {});
       toast.success('เพิ่มผู้ลงทะเบียนเรียบร้อยแล้ว', { title: 'สำเร็จ' });
     } catch (e) {
       toast.error(errorMessage(e, 'เพิ่มไม่สำเร็จ'), { title: 'เพิ่มไม่สำเร็จ' });
@@ -296,7 +347,7 @@ const ActivityRegistrants = ({ activity, onBack, embedded = false }) => {
     try {
       await registrationsApi.remove(deleting.id);
       setDeleting(null);
-      reload();
+      reload().catch(() => {});
     } catch (e) {
       toast.error(errorMessage(e, 'ลบไม่สำเร็จ'), { title: 'ลบไม่สำเร็จ' });
     }
@@ -382,15 +433,23 @@ const ActivityRegistrants = ({ activity, onBack, embedded = false }) => {
       </div>
 
       {/* Search + Filter */}
-      <div className="bg-white dark:bg-yrugray-900 border border-slate-200 dark:border-yrugray-800 rounded-2xl p-4 flex flex-col md:flex-row gap-3">
+      <div className="bg-white dark:bg-yrugray-900 border border-slate-200 dark:border-yrugray-800 rounded-2xl p-4 flex flex-col md:flex-row md:items-center gap-3">
         <div className="relative flex-grow">
           <Search className="w-4 h-4 text-slate-400 dark:text-yrugray-500 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="ค้นหา ชื่อ, อีเมล, หน่วยงาน..."
+            placeholder="ค้นหา ชื่อ, อีเมล, เบอร์โทร, หน่วยงาน..."
             className={`${inputCls} pl-9`}
           />
+        </div>
+        <div className="flex items-center gap-2 text-[13px] text-slate-500 dark:text-yrugray-400 whitespace-nowrap">
+          <span className="relative flex w-2 h-2">
+            <span className="absolute inline-flex w-full h-full rounded-full bg-green-400 opacity-75 animate-ping" />
+            <span className="relative inline-flex w-2 h-2 rounded-full bg-green-500" />
+          </span>
+          อัปเดตอัตโนมัติ
+          {lastSync && <> · ล่าสุด {lastSync.toLocaleTimeString('th-TH', { hour12: false })}</>}
         </div>
       </div>
 
@@ -410,7 +469,7 @@ const ActivityRegistrants = ({ activity, onBack, embedded = false }) => {
                 </div>
                 <p className="text-slate-800 dark:text-yrugray-200 text-[15px] font-semibold mb-1">โหลดข้อมูลไม่สำเร็จ</p>
                 <p className="text-sm text-slate-600 dark:text-yrugray-400 mb-4">{loadError.message}</p>
-                <button onClick={reload} className="px-4 py-2 bg-slate-100 dark:bg-yrugray-800 hover:bg-slate-200 dark:hover:bg-yrugray-700 text-[15px] font-medium rounded-lg">
+                <button onClick={() => reload().catch(() => {})} className="px-4 py-2 bg-slate-100 dark:bg-yrugray-800 hover:bg-slate-200 dark:hover:bg-yrugray-700 text-[15px] font-medium rounded-lg">
                   ลองใหม่
                 </button>
               </>
@@ -434,10 +493,10 @@ const ActivityRegistrants = ({ activity, onBack, embedded = false }) => {
           </div>
         ) : (
           <>
-          {customFields.length > 0 && (
+          {columns.length > 0 && (
             <div className="px-6 py-3 border-b border-slate-200 dark:border-yrugray-800 flex items-center gap-2 flex-wrap">
               <span className="text-[13px] font-medium text-slate-600 dark:text-yrugray-400">คอลัมน์ที่แสดง:</span>
-              {customFields.map((c) => {
+              {columns.map((c) => {
                 const on = !hiddenCols.has(c.key);
                 return (
                   <button
@@ -460,12 +519,11 @@ const ActivityRegistrants = ({ activity, onBack, embedded = false }) => {
             <table className="w-full">
               <thead className="bg-slate-50 dark:bg-yrugray-900/50 border-b border-slate-200 dark:border-yrugray-800">
                 <tr className="text-left text-[13px] font-semibold text-slate-700 dark:text-yrugray-300 uppercase tracking-wider">
-                  <th className="px-6 py-4">ผู้ลงทะเบียน</th>
-                  <th className="px-6 py-4">ติดต่อ</th>
-                  {visibleCustom.map((c) => (
+                  {isTeam && <th className="px-6 py-4 whitespace-nowrap">ชื่อทีม</th>}
+                  {visibleColumns.map((c) => (
                     <th key={c.key} className="px-6 py-4 whitespace-nowrap">{c.label}</th>
                   ))}
-                  <th className="px-6 py-4">วันที่สมัคร</th>
+                  <th className="px-6 py-4 whitespace-nowrap">วันที่สมัคร</th>
                   <th className="px-6 py-4">สถานะ</th>
                   <th className="px-6 py-4 text-right">การจัดการ</th>
                 </tr>
@@ -473,36 +531,31 @@ const ActivityRegistrants = ({ activity, onBack, embedded = false }) => {
               <tbody className="divide-y divide-slate-200 dark:divide-yrugray-800">
                 {filtered.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-100/60 dark:hover:bg-yrugray-800/40 transition-colors">
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-yrupink-500 to-yrupink-700 flex items-center justify-center text-white font-semibold text-sm shrink-0">
-                          {r.fullName.charAt(0)}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-[15px] font-semibold text-slate-900 dark:text-white">{r.fullName}</p>
-                          <p className="text-sm text-slate-600 dark:text-yrugray-400">{r.position || '-'}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <p className="text-[15px] text-slate-800 dark:text-yrugray-200 flex items-center gap-1.5">
-                        <Mail className="w-3.5 h-3.5 text-slate-500 dark:text-yrugray-500" />
-                        {r.email}
-                      </p>
-                      <p className="text-sm text-slate-600 dark:text-yrugray-400 flex items-center gap-1.5 mt-0.5">
-                        <Phone className="w-3 h-3 text-slate-500 dark:text-yrugray-500" />
-                        {r.phone}
-                      </p>
-                    </td>
-                    {visibleCustom.map((c) => (
-                      <td key={c.key} className="px-6 py-4">
-                        <p className="text-[15px] text-slate-800 dark:text-yrugray-200 line-clamp-1 max-w-[220px]">
-                          {cellValue(r, c.key) || '-'}
-                        </p>
+                    {isTeam && (
+                      <td className="px-6 py-4">
+                        <p className="text-[15px] font-semibold text-slate-900 dark:text-white whitespace-nowrap">{r.teamName || '-'}</p>
                       </td>
-                    ))}
+                    )}
+                    {visibleColumns.map((c) => {
+                      const v = fieldValue(r, c.key);
+                      const strong = c.key === 'first_name' || c.key === 'last_name';
+                      return (
+                        <td key={c.key} className="px-6 py-4">
+                          <p
+                            title={v}
+                            className={`text-[15px] line-clamp-2 max-w-[240px] ${
+                              strong
+                                ? 'font-semibold text-slate-900 dark:text-white whitespace-nowrap'
+                                : 'text-slate-800 dark:text-yrugray-200'
+                            } ${c.key === 'phone' ? 'tabular-nums whitespace-nowrap' : ''}`}
+                          >
+                            {v || '-'}
+                          </p>
+                        </td>
+                      );
+                    })}
                     <td className="px-6 py-4">
-                      <p className="text-[15px] text-slate-800 dark:text-yrugray-200 tabular-nums">{r.registeredAt}</p>
+                      <p className="text-[15px] text-slate-800 dark:text-yrugray-200 tabular-nums whitespace-nowrap">{r.registeredAtFull || r.registeredAt}</p>
                     </td>
                     <td className="px-6 py-4">
                       <StatusBadge status={r.status} />
