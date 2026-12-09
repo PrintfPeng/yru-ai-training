@@ -259,6 +259,40 @@ const isNumericScale = (f) =>
   f.options.every((o) => labelScore(o) !== null);
 
 /**
+ * Admin: delete one person's assessment response. With `withCertificate`, the
+ * certificate issued for that person's registration in this activity is
+ * deleted too (its number is not reused). Without it the certificate stays
+ * valid. Either way the person can submit the assessment again.
+ */
+export async function deleteResponse(assessmentId, responseId, { withCertificate = false } = {}) {
+  return withTransaction(async (conn) => {
+    const [[row]] = await conn.query(
+      `SELECT ar.id, ar.participant_id, a.activity_id
+         FROM assessment_responses ar
+         JOIN assessments a ON a.id = ar.assessment_id
+        WHERE ar.id = ? AND ar.assessment_id = ?
+        LIMIT 1`,
+      [responseId, assessmentId]
+    );
+    if (!row) throw new AppError('NOT_FOUND', 'Response not found', 404);
+
+    await conn.query('DELETE FROM assessment_responses WHERE id = ?', [row.id]);
+
+    let certificateDeleted = false;
+    if (withCertificate) {
+      const [result] = await conn.query(
+        `DELETE c FROM certificates c
+           JOIN registrations r ON r.id = c.registration_id
+          WHERE r.activity_id = ? AND r.participant_id = ?`,
+        [row.activity_id, row.participant_id]
+      );
+      certificateDeleted = result.affectedRows > 0;
+    }
+    return { id: row.id, certificate_deleted: certificateDeleted };
+  });
+}
+
+/**
  * Admin "จัดการแบบประเมิน": everyone who submitted this assessment, newest
  * first, with their contact details, answers and the certificate issued for
  * their registration in the same activity (if any).

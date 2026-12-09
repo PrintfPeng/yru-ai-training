@@ -23,6 +23,13 @@ export const listResponses = asyncHandler(async (req, res) => {
   res.json({ ok: true, data });
 });
 
+export const deleteResponse = asyncHandler(async (req, res) => {
+  const data = await svc.deleteResponse(req.params.id, req.params.responseId, {
+    withCertificate: req.query.with_certificate === '1',
+  });
+  res.json({ ok: true, data });
+});
+
 export const create = asyncHandler(async (req, res) => {
   const data = await svc.createAssessment(req.params.id, req.body);
   res.status(201).json({ ok: true, data });

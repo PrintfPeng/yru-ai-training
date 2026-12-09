@@ -8,6 +8,8 @@ export const assessmentsApi = {
   getById:         (id) => client.get(`/assessments/${id}`),
   getSummary:      (id) => client.get(`/assessments/${id}/summary`),
   listResponses:   (id) => client.get(`/assessments/${id}/responses`),
+  deleteResponse:  (id, responseId, { withCertificate = false } = {}) =>
+                    client.delete(`/assessments/${id}/responses/${responseId}${withCertificate ? '?with_certificate=1' : ''}`),
   update:          (id, patch) => client.patch(`/assessments/${id}`, patch),
   remove:          (id) => client.delete(`/assessments/${id}`),
   // Public — trainee flow

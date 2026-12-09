@@ -57,6 +57,16 @@ router.post('/by-activity/:id',
 router.get   ('/:id/responses',
   requireAuth, validate({ params: idParam }), ctrl.listResponses);
 
+router.delete('/:id/responses/:responseId',
+  requireAuth, requireRole('super_admin', 'admin'),
+  validate({
+    params: z.object({
+      id:         z.coerce.number().int().positive(),
+      responseId: z.coerce.number().int().positive(),
+    }),
+    query: z.object({ with_certificate: z.enum(['0', '1']).optional() }),
+  }), ctrl.deleteResponse);
+
 router.get   ('/:id/summary',
   requireAuth, validate({ params: idParam }), ctrl.getSummary);
 
