@@ -324,8 +324,8 @@ function App() {
       <main className="flex-grow flex flex-col items-center justify-center px-6 z-10 w-full max-w-7xl mx-auto">
         <Hero />
         <Features onViewTraining={() => setCurrentView('training')} />
-        <CalendarSection />
         <PastWorksCarousel />
+        <CalendarSection />
       </main>
 
       <Footer />
