@@ -11,9 +11,11 @@ import {
   Type as TypeIcon,
   Loader2,
   XCircle,
+  Users,
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import DynamicFormBuilder from '../components/DynamicFormBuilder';
+import AssessmentResponses from '../components/AssessmentResponses';
 import CertificateEditor, { DEFAULT_ELEMENTS } from '../components/CertificateEditor';
 import { ScaledCert, SAMPLE_SUBSTITUTIONS } from '../components/CertificateRenderer';
 import { activitiesApi, assessmentsApi, certificatesApi, ApiError } from '../api';
@@ -60,6 +62,8 @@ const CreateAssessment = ({ activity: presetActivity, embedded = false }) => {
   const [existingAssessmentId, setExistingAssessmentId] = useState(null);
   const [loadingExisting, setLoadingExisting] = useState(!!presetActivity);
   const [showPreview, setShowPreview] = useState(false);
+  // Embedded sub-tab: 'form' = edit the assessment, 'responses' = จัดการแบบประเมิน
+  const [view, setView] = useState('form');
 
   // Only load the activity dropdown when NOT pre-bound to a specific activity.
   useEffect(() => {
@@ -252,6 +256,34 @@ const CreateAssessment = ({ activity: presetActivity, embedded = false }) => {
         </div>
       )}
 
+      {/* Sub-tabs (embedded in a course): edit the form | see who submitted it */}
+      {presetActivity && (
+        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-yrugray-800/60 border border-slate-200 dark:border-yrugray-800 rounded-xl w-fit max-w-full overflow-x-auto">
+          {[
+            { key: 'form', label: 'รายละเอียดแบบสอบถามความพึงพอใจ', icon: <ClipboardCheck className="w-4 h-4" /> },
+            { key: 'responses', label: 'จัดการแบบประเมิน', icon: <Users className="w-4 h-4" /> },
+          ].map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setView(t.key)}
+              className={`px-4 py-2 rounded-lg text-[15px] font-semibold whitespace-nowrap flex items-center gap-2 transition-colors ${
+                view === t.key
+                  ? 'bg-white dark:bg-yrugray-900 text-yrupink-600 dark:text-yrupink-400 shadow-sm'
+                  : 'text-slate-600 dark:text-yrugray-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              {t.icon}
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {presetActivity && view === 'responses' && <AssessmentResponses activity={presetActivity} />}
+
+      {/* The editor stays mounted (just hidden) so unsaved edits survive a tab switch */}
+      <div className={view === 'responses' ? 'hidden' : 'space-y-6'}>
       {saveError && (
         <div className="flex items-start gap-2 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-700 dark:text-red-400">
           <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -481,6 +513,8 @@ const CreateAssessment = ({ activity: presetActivity, embedded = false }) => {
             ? <><Loader2 className="w-4 h-4 animate-spin" /> กำลังบันทึก...</>
             : <><Save className="w-4 h-4" /> บันทึกแบบสอบถาม + ใบรับรอง</>}
         </button>
+      </div>
+
       </div>
 
       {/* Preview — renders the cert exactly like the real one, with sample data */}

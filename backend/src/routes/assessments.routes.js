@@ -54,6 +54,9 @@ router.post('/by-activity/:id',
   validate({ params: idParam, body: createBody }), ctrl.create);
 
 /* ---------- ADMIN — by assessment id ---------- */
+router.get   ('/:id/responses',
+  requireAuth, validate({ params: idParam }), ctrl.listResponses);
+
 router.get   ('/:id/summary',
   requireAuth, validate({ params: idParam }), ctrl.getSummary);
 

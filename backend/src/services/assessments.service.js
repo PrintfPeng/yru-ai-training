@@ -258,6 +258,40 @@ const isNumericScale = (f) =>
   Array.isArray(f.options) && f.options.length > 0 &&
   f.options.every((o) => labelScore(o) !== null);
 
+/**
+ * Admin "จัดการแบบประเมิน": everyone who submitted this assessment, newest
+ * first, with their contact details, answers and the certificate issued for
+ * their registration in the same activity (if any).
+ */
+export async function listResponses(assessmentId) {
+  const [[assessment]] = await pool.query(
+    'SELECT id, activity_id FROM assessments WHERE id = ? LIMIT 1',
+    [assessmentId]
+  );
+  if (!assessment) throw new AppError('NOT_FOUND', 'Assessment not found', 404);
+
+  const [rows] = await pool.query(
+    `SELECT ar.id, ar.participant_id, ar.response_data, ar.score, ar.submitted_at,
+            p.prefix, p.first_name, p.last_name, p.email, p.phone,
+            p.organization, p.position,
+            r.id AS registration_id, t.team_name, c.certificate_code
+       FROM assessment_responses ar
+       JOIN participants  p ON p.id = ar.participant_id
+       LEFT JOIN registrations r ON r.activity_id = ? AND r.participant_id = ar.participant_id
+       LEFT JOIN teams         t ON t.id = r.team_id
+       LEFT JOIN certificates  c ON c.registration_id = r.id
+      WHERE ar.assessment_id = ?
+      ORDER BY ar.submitted_at DESC, ar.id DESC`,
+    [assessment.activity_id, assessmentId]
+  );
+  return rows.map((row) => ({
+    ...row,
+    response_data: (row.response_data && typeof row.response_data === 'object')
+      ? row.response_data
+      : (() => { try { return JSON.parse(row.response_data) || {}; } catch { return {}; } })(),
+  }));
+}
+
 export async function getResponseSummary(assessmentId) {
   const [[assessment]] = await pool.query(
     'SELECT id, form_schema FROM assessments WHERE id = ? LIMIT 1',

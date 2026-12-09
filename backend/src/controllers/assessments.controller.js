@@ -18,6 +18,11 @@ export const getSummary = asyncHandler(async (req, res) => {
   res.json({ ok: true, data });
 });
 
+export const listResponses = asyncHandler(async (req, res) => {
+  const data = await svc.listResponses(req.params.id);
+  res.json({ ok: true, data });
+});
+
 export const create = asyncHandler(async (req, res) => {
   const data = await svc.createAssessment(req.params.id, req.body);
   res.status(201).json({ ok: true, data });

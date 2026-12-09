@@ -7,6 +7,7 @@ export const assessmentsApi = {
   // Admin — by id
   getById:         (id) => client.get(`/assessments/${id}`),
   getSummary:      (id) => client.get(`/assessments/${id}/summary`),
+  listResponses:   (id) => client.get(`/assessments/${id}/responses`),
   update:          (id, patch) => client.patch(`/assessments/${id}`, patch),
   remove:          (id) => client.delete(`/assessments/${id}`),
   // Public — trainee flow
