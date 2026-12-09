@@ -72,6 +72,10 @@ const fieldValue = (r, key) => {
   return '';
 };
 
+// Excel turns digit strings into numbers (0812345678 → 8.12E+08, leading zero
+// lost). ="..." makes Excel keep it as text exactly as stored.
+const asExcelText = (v) => (v ? `="${String(v).replace(/"/g, '')}"` : '');
+
 // Builds the CSV from what is passed in: callers fetch the latest activity
 // (form schema) and registrants right before calling this.
 function exportCsv(activity, rows) {
@@ -95,9 +99,9 @@ function exportCsv(activity, rows) {
   ];
   const body = rows.map((r) => [
     ...(isTeam ? [r.teamName] : []),
-    r.fullName, r.email, r.phone,
+    r.fullName, r.email, asExcelText(r.phone),
     ...custom.map((c) => fieldValue(r, c.key)),
-    r.registeredAt, r.status, r.certificateCode, r.note,
+    r.registeredAtFull || r.registeredAt, r.status, r.certificateCode, r.note,
   ].map(csvEscape).join(','));
   const csv = '﻿' + [headers.map(csvEscape).join(','), ...body].join('\r\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -136,6 +140,13 @@ const ActivityRegistrants = ({ activity, onBack, embedded = false }) => {
     teamName: r.team_name || '',
     certificateCode: r.certificate_code || '',
     registeredAt: r.registered_at ? new Date(r.registered_at).toLocaleDateString('th-TH') : '',
+    // วันที่ + เวลาที่สมัคร สำหรับ CSV เช่น "9 ธ.ค. 2569 14:05" (Excel ไม่แปลงเป็นวันที่ จึงไม่ขึ้น ######)
+    registeredAtFull: r.registered_at
+      ? new Date(r.registered_at).toLocaleString('th-TH', {
+          day: 'numeric', month: 'short', year: 'numeric',
+          hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Bangkok',
+        })
+      : '',
     status: STATUS_API_TO_UI[r.registration_status] || r.registration_status,
     note: r.note,
     formData: (r.form_data && typeof r.form_data === 'object')
