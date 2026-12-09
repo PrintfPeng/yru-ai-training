@@ -23,7 +23,7 @@ import {
   Download,
   Loader2,
 } from 'lucide-react';
-import { registrationsApi, participantsApi } from '../api';
+import { registrationsApi, participantsApi, activitiesApi } from '../api';
 import { useToast } from '../contexts/ToastContext';
 import { errorMessage } from '../utils/errorMessage';
 
@@ -40,15 +40,65 @@ const csvEscape = (v) => {
   const s = v == null ? '' : String(v);
   return `"${s.replace(/"/g, '""')}"`;
 };
+const CORE_FORM_KEYS = new Set(['prefix', 'first_name', 'last_name', 'phone', 'email']);
+
+const parseSchema = (s) => {
+  if (!s) return null;
+  if (typeof s === 'object') return s;
+  try { return JSON.parse(s); } catch { return null; }
+};
+
+// Non-core questions of the registration form, in form order, with their
+// current labels. Shared by the table and the CSV so both match the form.
+function customFieldsOf(schema) {
+  const seen = new Set();
+  const out = [];
+  for (const f of (parseSchema(schema)?.fields || [])) {
+    if (!f.key || CORE_FORM_KEYS.has(f.key) || seen.has(f.key)) continue;
+    seen.add(f.key);
+    out.push({ key: f.key, label: String(f.label || f.key).replace(/^สมาชิกคนที่\s*\d+\s*·\s*/, '') });
+  }
+  return out;
+}
+
+// Answer for a form question: the registrant's form_data first, then the
+// participant's own column (organization/position) for older registrations.
+const fieldValue = (r, key) => {
+  const v = r.formData?.[key];
+  if (Array.isArray(v)) return v.join(', ');
+  if (v != null && v !== '') return v;
+  if (key === 'organization') return r.organization || '';
+  if (key === 'position') return r.position || '';
+  return '';
+};
+
+// Builds the CSV from what is passed in: callers fetch the latest activity
+// (form schema) and registrants right before calling this.
 function exportCsv(activity, rows) {
-  const isTeam = (activity?.raw?.registration_type || activity?.registration_type) === 'team';
-  const headers = isTeam
-    ? ['ชื่อทีม', 'ชื่อ - นามสกุล', 'อีเมล', 'เบอร์โทร', 'ชื่อโรงเรียน หรือ หน่วยงาน', 'ตำแหน่ง', 'วันที่สมัคร', 'สถานะ', 'เลขเกียรติบัตร', 'หมายเหตุ']
-    : ['ชื่อ - นามสกุล', 'อีเมล', 'เบอร์โทร', 'ชื่อโรงเรียน หรือ หน่วยงาน', 'ตำแหน่ง', 'วันที่สมัคร', 'สถานะ', 'เลขเกียรติบัตร', 'หมายเหตุ'];
-  const body = rows.map((r) => (isTeam
-    ? [r.teamName, r.fullName, r.email, r.phone, r.organization, r.position, r.registeredAt, r.status, r.certificateCode, r.note]
-    : [r.fullName, r.email, r.phone, r.organization, r.position, r.registeredAt, r.status, r.certificateCode, r.note]
-  ).map(csvEscape).join(','));
+  const isTeam = activity?.registration_type === 'team';
+  const custom = customFieldsOf(activity?.register_form_schema);
+  const keys = new Set(custom.map((c) => c.key));
+  // Keep organization / position even when the form has no such question,
+  // as long as some registrant has a value (admin-added or older records).
+  if (!keys.has('organization') && rows.some((r) => r.organization)) {
+    custom.push({ key: 'organization', label: 'ชื่อโรงเรียน หรือ หน่วยงาน' });
+  }
+  if (!keys.has('position') && rows.some((r) => r.position)) {
+    custom.push({ key: 'position', label: 'ตำแหน่ง' });
+  }
+
+  const headers = [
+    ...(isTeam ? ['ชื่อทีม'] : []),
+    'ชื่อ - นามสกุล', 'อีเมล', 'เบอร์โทร',
+    ...custom.map((c) => c.label),
+    'วันที่สมัคร', 'สถานะ', 'เลขเกียรติบัตร', 'หมายเหตุ',
+  ];
+  const body = rows.map((r) => [
+    ...(isTeam ? [r.teamName] : []),
+    r.fullName, r.email, r.phone,
+    ...custom.map((c) => fieldValue(r, c.key)),
+    r.registeredAt, r.status, r.certificateCode, r.note,
+  ].map(csvEscape).join(','));
   const csv = '﻿' + [headers.map(csvEscape).join(','), ...body].join('\r\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
@@ -130,28 +180,48 @@ const ActivityRegistrants = ({ activity, onBack, embedded = false }) => {
   // Different activities name fields differently (หน่วยงาน vs ต้นสังกัด), so we
   // derive the columns from the schema and read values out of each row's
   // form_data instead of a fixed column.
-  const customFields = useMemo(() => {
-    const schema = activity?.raw?.register_form_schema || activity?.register_form_schema;
-    const CORE = new Set(['prefix', 'first_name', 'last_name', 'phone', 'email']);
-    const seen = new Set();
-    const out = [];
-    for (const f of (schema?.fields || [])) {
-      if (!f.key || CORE.has(f.key) || seen.has(f.key)) continue;
-      seen.add(f.key);
-      out.push({ key: f.key, label: String(f.label || f.key).replace(/^สมาชิกคนที่\s*\d+\s*·\s*/, '') });
-    }
-    return out;
-  }, [activity]);
+  const customFields = useMemo(
+    () => customFieldsOf(activity?.raw?.register_form_schema || activity?.register_form_schema),
+    [activity]
+  );
 
   const [hiddenCols, setHiddenCols] = useState(new Set());
   const toggleCol = (key) => setHiddenCols((prev) => {
     const n = new Set(prev); n.has(key) ? n.delete(key) : n.add(key); return n;
   });
   const visibleCustom = customFields.filter((f) => !hiddenCols.has(f.key));
-  const cellValue = (r, key) =>
-    (r.formData && r.formData[key] != null && r.formData[key] !== '')
-      ? r.formData[key]
-      : (key === 'organization' ? (r.organization || '') : '');
+  const cellValue = fieldValue;
+
+  // Export always re-fetches the activity (latest form questions/labels) and
+  // its registrants, so the file reflects the database at the moment of click.
+  const [exporting, setExporting] = useState(false);
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const [fresh, rows] = await Promise.all([
+        activitiesApi.getById(activity.id),
+        registrationsApi.listForActivity(activity.id),
+      ]);
+      const all = (rows || []).map(normalize);
+      setRegistrants(all); // keep the on-screen table in step with the file
+      const q = searchQuery.toLowerCase();
+      const picked = all.filter((r) =>
+        !q ||
+        r.fullName.toLowerCase().includes(q) ||
+        (r.email || '').toLowerCase().includes(q) ||
+        (r.organization || '').toLowerCase().includes(q)
+      );
+      if (picked.length === 0) {
+        toast.error('ไม่มีผู้ลงทะเบียนให้ส่งออก', { title: 'ส่งออกไม่สำเร็จ' });
+        return;
+      }
+      exportCsv({ ...(activity.raw || {}), ...fresh, title: fresh?.title || activity.title }, picked);
+    } catch (e) {
+      toast.error(errorMessage(e, 'ส่งออก CSV ไม่สำเร็จ'), { title: 'ส่งออกไม่สำเร็จ' });
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const updateStatus = async (id, uiStatus) => {
     try {
@@ -252,11 +322,11 @@ const ActivityRegistrants = ({ activity, onBack, embedded = false }) => {
               เพิ่มผู้ลงทะเบียน
             </button>
             <button
-              onClick={() => exportCsv(activity, filtered)}
-              disabled={filtered.length === 0}
+              onClick={handleExport}
+              disabled={exporting || filtered.length === 0}
               className="px-4 py-2 bg-slate-100 dark:bg-yrugray-800 hover:bg-slate-200 dark:hover:bg-yrugray-700 text-slate-800 dark:text-white text-[15px] font-semibold rounded-lg border border-slate-300 dark:border-yrugray-700 transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <Download className="w-4 h-4" />
+              {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
               ส่งออก CSV
             </button>
           </div>
@@ -274,11 +344,11 @@ const ActivityRegistrants = ({ activity, onBack, embedded = false }) => {
             เพิ่มผู้ลงทะเบียน
           </button>
           <button
-            onClick={() => exportCsv(activity, filtered)}
-            disabled={filtered.length === 0}
+            onClick={handleExport}
+            disabled={exporting || filtered.length === 0}
             className="px-4 py-2 bg-slate-100 dark:bg-yrugray-800 hover:bg-slate-200 dark:hover:bg-yrugray-700 text-slate-800 dark:text-white text-[15px] font-semibold rounded-lg border border-slate-300 dark:border-yrugray-700 transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Download className="w-4 h-4" />
+            {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
             ส่งออก CSV
           </button>
         </div>
