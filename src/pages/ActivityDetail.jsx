@@ -223,10 +223,15 @@ const ActivityDetail = ({ activity: initialActivity, onBack, onNavigate, isAdmin
           : null;
 
   // Split description into paragraphs on double newline for nicer prose
-  const descriptionParas = useMemo(() => {
-    const raw = (activity?.description || '').trim();
-    if (!raw) return [];
-    return raw.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  // คงรูปแบบตามที่แอดมินพิมพ์ไว้ (ขึ้นบรรทัดใหม่ / ย่อหน้า / เว้นวรรค)
+  // ตัดเฉพาะบรรทัดว่างหัว-ท้าย และช่องว่างท้ายบรรทัด ไม่แตะการเยื้องต้นบรรทัด
+  const descriptionText = useMemo(() => {
+    const raw = (activity?.description || '').replace(/\r\n?/g, '\n');
+    return raw
+      .split('\n')
+      .map((line) => line.replace(/\s+$/, ''))
+      .join('\n')
+      .replace(/^\n+|\n+$/g, '');
   }, [activity?.description]);
 
   return (
@@ -326,13 +331,11 @@ const ActivityDetail = ({ activity: initialActivity, onBack, onNavigate, isAdmin
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left: content */}
           <div className="lg:col-span-2 space-y-6">
-            {descriptionParas.length > 0 && (
+            {descriptionText && (
               <section className="glass-card rounded-2xl p-6">
                 <h2 className="text-xl font-bold mb-4 text-gray-900 dark:text-white">รายละเอียดหลักสูตร</h2>
-                <div className="space-y-3 text-gray-700 dark:text-yrugray-100 leading-relaxed">
-                  {descriptionParas.map((p, i) => (
-                    <p key={i}>{p}</p>
-                  ))}
+                <div className="whitespace-pre-wrap break-words [tab-size:4] text-gray-700 dark:text-yrugray-100 leading-relaxed">
+                  {descriptionText}
                 </div>
               </section>
             )}
