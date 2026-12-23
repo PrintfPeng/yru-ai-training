@@ -361,7 +361,9 @@ const QuestionEditor = ({
             <TypePreview type={question.type} />
           )}
 
-          {question.type === 'dropdown' && (
+          {/* The assessment form has no "อื่นๆ" support for multiple choice, so
+              offer it there only in the registration form (publicListToggle). */}
+          {(question.type === 'dropdown' || (publicListToggle && question.type === 'multiple_choice')) && (
             <label className="flex items-center gap-2 text-[15px] text-slate-700 dark:text-yrugray-300 cursor-pointer select-none mt-1">
               <input
                 type="checkbox"

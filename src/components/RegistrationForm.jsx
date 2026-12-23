@@ -61,6 +61,50 @@ const DropdownField = ({ field, value, onChange }) => {
   );
 };
 
+// Radio list with the same optional "อื่นๆ (ระบุ)" choice as DropdownField.
+const MultipleChoiceField = ({ field, value, onChange }) => {
+  const opts = field.options || [];
+  const [other, setOther] = useState(!!field.allowOther && !!value && !opts.includes(value));
+  const rowCls = 'flex items-center gap-2 text-sm text-gray-700 dark:text-yrugray-200';
+  const radioCls = 'w-4 h-4 accent-yrupink-500';
+  return (
+    <div className="space-y-1.5">
+      {opts.map((o, i) => (
+        <label key={i} className={rowCls}>
+          <input
+            type="radio"
+            checked={!other && value === o}
+            onChange={() => { setOther(false); onChange(o); }}
+            className={radioCls}
+          />
+          {o}
+        </label>
+      ))}
+      {field.allowOther && (
+        <label className={rowCls}>
+          <input
+            type="radio"
+            checked={other}
+            onChange={() => { setOther(true); onChange(''); }}
+            className={radioCls}
+          />
+          อื่นๆ (ระบุ)
+        </label>
+      )}
+      {other && (
+        <input
+          value={value ?? ''}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="โปรดระบุ"
+          aria-label={`${cleanLabel(field.label)} อื่นๆ โปรดระบุ`}
+          autoFocus
+          className={inputCls}
+        />
+      )}
+    </div>
+  );
+};
+
 // Single field renderer.
 const RegField = ({ field, value, onChange }) => {
   const common = { value: value ?? '', onChange: (e) => onChange(e.target.value), className: inputCls };
@@ -68,16 +112,7 @@ const RegField = ({ field, value, onChange }) => {
     case 'dropdown':
       return <DropdownField field={field} value={value} onChange={onChange} />;
     case 'multiple_choice':
-      return (
-        <div className="space-y-1.5">
-          {(field.options || []).map((o, i) => (
-            <label key={i} className="flex items-center gap-2 text-sm text-gray-700 dark:text-yrugray-200">
-              <input type="radio" checked={value === o} onChange={() => onChange(o)} className="w-4 h-4 accent-yrupink-500" />
-              {o}
-            </label>
-          ))}
-        </div>
-      );
+      return <MultipleChoiceField field={field} value={value} onChange={onChange} />;
     case 'paragraph':
       return <textarea {...common} rows={3} className={`${inputCls} resize-none`} />;
     case 'phone':
