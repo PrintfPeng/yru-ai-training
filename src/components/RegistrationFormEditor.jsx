@@ -1,7 +1,7 @@
 import React from 'react';
 import { otherSettings } from './ChoiceFields';
-import { Lock, Users } from 'lucide-react';
-import DynamicFormBuilder, { makeRegistrationDefaults } from './DynamicFormBuilder';
+import { Check, Lock, Users, X } from 'lucide-react';
+import DynamicFormBuilder, { CORE_FIELDS, applyCoreRules, makeRegistrationDefaults } from './DynamicFormBuilder';
 
 // Shared editor for an activity's registration model (เดี่ยว/ทีม) + its form
 // questions. Used by both "สร้างกิจกรรม" and the "ฟอร์มลงทะเบียน" edit tab.
@@ -36,7 +36,7 @@ export const schemaToEditorState = (activity) => {
 
   let questions;
   if (fields && fields.length) {
-    questions = fields.map((f, i) => ({
+    questions = fields.map((f, i) => applyCoreRules({
       id: `${Date.now()}_${i}_${Math.random()}`,
       type: f.type,
       question: f.label,
@@ -49,17 +49,24 @@ export const schemaToEditorState = (activity) => {
       ...otherSettings(f),
       ...(typeof f.showInPublicList === 'boolean' ? { showInPublicList: f.showInPublicList } : {}),
     }));
-    // The 5 core questions (prefix/first/last/phone/email) are mandatory — the
-    // backend requires them on every participant. Re-inject any the admin's
-    // saved schema is missing so they're visible + editable here too.
-    const have = new Set(questions.filter((q) => q.key).map((q) => q.key));
-    const missing = makeRegistrationDefaults().filter((c) => !have.has(c.key));
-    if (missing.length) questions = [...questions, ...missing];
   } else {
-    // No saved schema → the 5 core questions (one set, works for both types).
+    // Old activity with no saved form: its public page shows these questions.
     questions = makeRegistrationDefaults();
   }
   return { regType, teamCertMode, teamMax, questions };
+};
+
+const REQUIRED_CORE = CORE_FIELDS.filter((c) => c.required);
+
+// Why this form can't be saved yet (Thai message), or null when it can.
+export const registrationFormError = ({ questions }) => {
+  const blank = questions.findIndex((q) => !q.question?.trim());
+  if (blank >= 0) return `ฟอร์มลงทะเบียน: คำถามที่ ${blank + 1} ยังไม่มีข้อความคำถาม`;
+  const missing = REQUIRED_CORE.filter((c) => !questions.some((q) => q.key === c.key));
+  if (missing.length) {
+    return `ฟอร์มลงทะเบียนยังไม่มีคำถามสำหรับ: ${missing.map((c) => c.label).join(', ')} — สร้างคำถาม แล้วเลือกที่ช่อง “คำตอบข้อนี้คือ”`;
+  }
+  return null;
 };
 
 // editor state → payload fields for activitiesApi (create/update)
@@ -117,7 +124,7 @@ const RegistrationFormEditor = ({ value, onChange, locked = false, addButtonSide
 
   const changeRegType = (type) => {
     if (locked || type === regType) return;
-    patch({ regType: type, questions: makeRegistrationDefaults(), teamMax: 5 });
+    patch({ regType: type, teamMax: 5 }); // same questions work for both types
   };
 
   const setTeamMax = (n) => {
@@ -137,7 +144,7 @@ const RegistrationFormEditor = ({ value, onChange, locked = false, addButtonSide
         {locked && (
           <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-sm text-amber-700 dark:text-amber-300">
             <Lock className="w-4 h-4 mt-0.5 flex-shrink-0" />
-            <span>มีผู้ลงทะเบียนแล้ว — เปลี่ยนประเภท (เดี่ยว/ทีม) ไม่ได้ และหากลบคำถาม คำตอบเดิมของผู้สมัครในข้อนั้นจะไม่แสดง</span>
+            <span>มีผู้ลงทะเบียนแล้ว — เปลี่ยนประเภท (เดี่ยว/ทีม) ไม่ได้ และหากลบคำถามหรือเปลี่ยนช่อง “คำตอบข้อนี้คือ” คำตอบเดิมของผู้สมัครในข้อนั้นอาจไม่แสดง</span>
           </div>
         )}
 
@@ -190,14 +197,42 @@ const RegistrationFormEditor = ({ value, onChange, locked = false, addButtonSide
         )}
       </section>
 
+      <section className="bg-white dark:bg-yrugray-900 border border-slate-200 dark:border-yrugray-800 rounded-2xl p-5 space-y-3">
+        <div>
+          <h4 className="text-[15px] font-semibold text-slate-900 dark:text-white">ข้อมูลที่ฟอร์มต้องมี</h4>
+          <p className="text-sm text-slate-600 dark:text-yrugray-400 mt-0.5">
+            สร้างคำถามเอง แล้วเลือกที่ช่อง “คำตอบข้อนี้คือ” ให้ครบทุกรายการ จึงจะบันทึกได้ (ใช้ยืนยันตัวตนและออกเกียรติบัตร)
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {REQUIRED_CORE.map((c) => {
+            const ok = questions.some((q) => q.key === c.key);
+            return (
+              <span
+                key={c.key}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-medium ${
+                  ok
+                    ? 'bg-green-500/10 text-green-700 dark:text-green-400'
+                    : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                }`}
+              >
+                {ok ? <Check className="w-4 h-4" /> : <X className="w-4 h-4" />}
+                {c.label}{ok ? '' : ' (ยังไม่มี)'}
+              </span>
+            );
+          })}
+        </div>
+      </section>
+
       <DynamicFormBuilder
         questions={questions}
         onChange={(q) => patch({ questions: q })}
         floatingAdd
         floatingAddSide={addButtonSide}
         publicListToggle
+        coreMapping
         title={regType === 'team' ? 'คำถามสำหรับสมาชิกแต่ละคน (ทีม)' : 'คำถามฟอร์มลงทะเบียน (เดี่ยว)'}
-        description="แก้ไข/เพิ่มคำถามได้ — คำถาม default (คำนำหน้า/ชื่อ/นามสกุล/เบอร์/อีเมล/ชื่อโรงเรียน หรือ หน่วยงาน) จะจับคู่กับข้อมูลผู้สมัครอัตโนมัติ"
+        description="ออกแบบคำถามเองทั้งหมด — พับเก็บ คัดลอก และสลับลำดับขึ้น/ลงได้"
         emptyText={'ยังไม่มีคำถาม — กดปุ่ม "สร้างคำถาม" เพื่อเริ่ม'}
       />
     </div>

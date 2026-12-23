@@ -16,12 +16,13 @@ const CORE_FALLBACK = [
 const inputCls =
   'w-full px-3 py-2 rounded-lg bg-white/70 dark:bg-yrugray-900/40 border border-gray-200 dark:border-yrugray-700 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-yrugray-400 focus:outline-none focus:border-yrupink-500 transition-colors';
 
-// The backend requires these on every participant (phone = identity for the
-// assessment, email = unique key). If an admin's form dropped any of them,
-// re-inject so registration still works.
+// The backend requires name, phone (identity for the assessment) and email
+// (unique key) on every participant. The form editor won't save without them,
+// but re-inject any an older saved form lacks so registration still works.
+const OPTIONAL_CORE = ['prefix', 'organization'];
 const ensureCore = (fields) => {
   const keys = new Set((fields || []).map((f) => f.key));
-  const missing = CORE_FALLBACK.filter((c) => c.key !== 'organization' && !keys.has(c.key));
+  const missing = CORE_FALLBACK.filter((c) => !OPTIONAL_CORE.includes(c.key) && !keys.has(c.key));
   return missing.length ? [...(fields || []), ...missing] : fields;
 };
 

@@ -72,10 +72,12 @@ export async function upsertParticipantOnConn(conn, input) {
     [input.email]
   );
   if (existing[0]) {
+    // The record is shared by all of this person's courses: a form that doesn't
+    // ask for prefix/organization/position must not erase the saved ones.
     await conn.query(
       `UPDATE participants
-          SET prefix = ?, first_name = ?, last_name = ?, phone = ?,
-              organization = ?, position = ?
+          SET prefix = COALESCE(?, prefix), first_name = ?, last_name = ?, phone = ?,
+              organization = COALESCE(?, organization), position = COALESCE(?, position)
         WHERE id = ?`,
       [
         input.prefix ?? null, input.first_name, input.last_name, phone,

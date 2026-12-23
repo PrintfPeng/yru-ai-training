@@ -28,7 +28,7 @@ import AssessmentDashboard from './AssessmentDashboard';
 import BannerUploader from '../components/BannerUploader';
 import AdminPageHeader from '../components/AdminPageHeader';
 import CategoryPicker from '../components/CategoryPicker';
-import RegistrationFormEditor, { schemaToEditorState, editorStateToPayload } from '../components/RegistrationFormEditor';
+import RegistrationFormEditor, { schemaToEditorState, editorStateToPayload, registrationFormError } from '../components/RegistrationFormEditor';
 import { activitiesApi } from '../api';
 import { formatThaiDate, toDateInputValue, toDateTimeInputValue, toBE } from '../utils/thaiDate';
 import { useToast } from '../contexts/ToastContext';
@@ -551,6 +551,11 @@ const RegistrationFormTab = ({ activity, onReload }) => {
   }, [activity.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async () => {
+    const formError = registrationFormError(state);
+    if (formError) {
+      toast.error(formError, { title: 'บันทึกไม่สำเร็จ' });
+      return;
+    }
     setSaving(true);
     try {
       await activitiesApi.update(activity.id, editorStateToPayload(state));

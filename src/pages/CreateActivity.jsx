@@ -12,8 +12,7 @@ import {
 } from 'lucide-react';
 import AdminPageHeader from '../components/AdminPageHeader';
 import CategoryPicker from '../components/CategoryPicker';
-import { makeRegistrationDefaults } from '../components/DynamicFormBuilder';
-import RegistrationFormEditor, { editorStateToPayload } from '../components/RegistrationFormEditor';
+import RegistrationFormEditor, { editorStateToPayload, registrationFormError } from '../components/RegistrationFormEditor';
 import BannerUploader from '../components/BannerUploader';
 import { activitiesApi } from '../api';
 import { toBE } from '../utils/thaiDate';
@@ -54,7 +53,7 @@ const CreateActivity = ({ onCreated } = {}) => {
     regType: 'individual',
     teamCertMode: 'per_person',
     teamMax: 5,
-    questions: makeRegistrationDefaults(), // default: เดี่ยว 5 ข้อ
+    questions: [], // the admin builds the whole form
   });
 
   const [saving, setSaving] = useState(false);
@@ -105,6 +104,11 @@ const CreateActivity = ({ onCreated } = {}) => {
       const el = document.querySelector(`[name="${firstKey}"]`);
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       el?.focus?.({ preventScroll: true });
+      return;
+    }
+    const formError = registrationFormError(regForm);
+    if (formError) {
+      toast.error(formError, { title: 'บันทึกไม่สำเร็จ' });
       return;
     }
     setSaving(true);

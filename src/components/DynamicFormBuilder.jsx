@@ -38,7 +38,29 @@ export const QUESTION_TYPES = [
 
 export const DEFAULT_SCALE_MAX = 5;
 
-// ----- Registration-form defaults (เดี่ยว/ทีม) -----
+// ----- Registration form: participant data a question can be mapped to -----
+// The mapping is stored as the question's `key`. The required ones must each be
+// mapped before a form can be saved: phone identifies the applicant for the
+// assessment, the name goes on the certificate, email is the participant's
+// unique key. Their type and "required" are fixed.
+export const CORE_FIELDS = [
+  { key: 'first_name',   label: 'ชื่อ',               type: 'short_answer', required: true },
+  { key: 'last_name',    label: 'นามสกุล',            type: 'short_answer', required: true },
+  { key: 'phone',        label: 'เบอร์โทรศัพท์',       type: 'phone',        required: true },
+  { key: 'email',        label: 'อีเมล',              type: 'email',        required: true },
+  { key: 'prefix',       label: 'คำนำหน้าชื่อ' },
+  { key: 'organization', label: 'โรงเรียน / หน่วยงาน' },
+];
+
+const coreField = (key) => CORE_FIELDS.find((c) => c.key === key);
+
+export const applyCoreRules = (q) => {
+  const core = coreField(q.key);
+  return core?.required ? { ...q, type: core.type, required: true } : q;
+};
+
+// ----- Registration-form questions for old activities saved without a form -----
+// (their public page shows these same questions; new forms start empty)
 export const PREFIX_OPTIONS = ['นาย', 'นาง', 'นางสาว', 'เด็กชาย', 'เด็กหญิง'];
 
 /**
@@ -95,6 +117,7 @@ const DynamicFormBuilder = ({
   floatingAdd = false,
   floatingAddSide = 'left',
   publicListToggle = false,   // registration form: show "แสดงในรายชื่อหน้าเว็บ" per question
+  coreMapping = false,        // registration form: map questions to participant data (CORE_FIELDS)
 }) => {
   // Collapsed-by-default ("แพ็ครวมกัน"): a question is expanded only while its
   // id is in this set. New questions open automatically so they can be edited.
@@ -107,7 +130,9 @@ const DynamicFormBuilder = ({
     });
 
   const addQuestion = () => {
-    const q = makeEmptyQuestion();
+    // An explicit "not public" flag: without any flag the public list falls back
+    // to guessing columns from the label (old forms).
+    const q = { ...makeEmptyQuestion(), ...(publicListToggle ? { showInPublicList: false } : {}) };
     setExpanded((prev) => new Set(prev).add(q.id));
     onChange([...questions, q]);
   };
@@ -198,6 +223,8 @@ const DynamicFormBuilder = ({
               index={idx}
               question={q}
               publicListToggle={publicListToggle}
+              coreMapping={coreMapping}
+              usedCoreKeys={questions.filter((x) => x.id !== q.id && x.key).map((x) => x.key)}
               collapsed={!expanded.has(q.id)}
               onToggle={() => toggleExpand(q.id)}
               isFirst={idx === 0}
@@ -266,8 +293,9 @@ const IconBtn = ({ onClick, title, danger, children }) => (
 const QuestionEditor = ({
   index, question, collapsed, onToggle, isFirst, isLast, onMoveUp, onMoveDown,
   onCopy, onUpdate, onRemove, onAddOption, onUpdateOption, onRemoveOption,
-  publicListToggle = false,
+  publicListToggle = false, coreMapping = false, usedCoreKeys = [],
 }) => {
+  const core = coreMapping ? coreField(question.key) : null;
   const currentType = QUESTION_TYPES.find((t) => t.value === question.type);
   const TypeIcon = currentType?.icon || Type;
 
@@ -283,6 +311,11 @@ const QuestionEditor = ({
             {question.question?.trim() || <span className="text-slate-400 italic">(ยังไม่มีข้อความคำถาม)</span>}
           </span>
           {question.required && <span className="text-yrupink-500 flex-shrink-0">*</span>}
+          {core && (
+            <span className="text-xs text-green-700 dark:text-green-400 bg-green-500/10 px-2 py-0.5 rounded-full flex-shrink-0">
+              {core.label}
+            </span>
+          )}
         </button>
         <IconBtn onClick={onToggle} title="กางคำถาม"><ChevronDown className="w-4 h-4" /></IconBtn>
         <IconBtn onClick={onCopy} title="คัดลอกคำถาม"><Copy className="w-4 h-4" /></IconBtn>
@@ -309,7 +342,9 @@ const QuestionEditor = ({
               <select
                 value={question.type}
                 onChange={(e) => onUpdate({ type: e.target.value })}
-                className={`${inputCls} pl-9 pr-8 appearance-none cursor-pointer min-w-[240px]`}
+                disabled={!!core?.required}
+                title={core?.required ? `ข้อมูล “${core.label}” ใช้ประเภทนี้เท่านั้น` : undefined}
+                className={`${inputCls} pl-9 pr-8 appearance-none cursor-pointer min-w-[240px] disabled:opacity-60 disabled:cursor-not-allowed`}
               >
                 {QUESTION_TYPES.map((t) => (
                   <option key={t.value} value={t.value}>
@@ -330,6 +365,25 @@ const QuestionEditor = ({
             rows={2}
             className={`${inputCls} resize-y`}
           />
+
+          {coreMapping && (
+            <label className="flex flex-col sm:flex-row sm:items-center gap-2 text-[15px] text-slate-700 dark:text-yrugray-300">
+              <span className="whitespace-nowrap">คำตอบข้อนี้คือ</span>
+              <select
+                value={question.key || ''}
+                onChange={(e) =>
+                  onUpdate(applyCoreRules({ ...question, key: e.target.value || undefined }))}
+                className={`${inputCls} sm:max-w-xs cursor-pointer`}
+              >
+                <option value="">คำถามทั่วไป</option>
+                {CORE_FIELDS.map((c) => (
+                  <option key={c.key} value={c.key} disabled={usedCoreKeys.includes(c.key)}>
+                    {c.label}{c.required ? ' (ต้องมี)' : ''}{usedCoreKeys.includes(c.key) ? ' — ใช้แล้ว' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
 
           {question.type === 'rating_matrix' && (
             <div className="flex items-center gap-2 text-[15px] text-slate-700 dark:text-yrugray-300">
@@ -394,6 +448,7 @@ const QuestionEditor = ({
                 <input
                   type="checkbox"
                   checked={question.required}
+                  disabled={!!core?.required}
                   onChange={(e) => onUpdate({ required: e.target.checked })}
                   className="w-4 h-4 accent-yrupink-500"
                 />
