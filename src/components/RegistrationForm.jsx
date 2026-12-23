@@ -105,6 +105,66 @@ const MultipleChoiceField = ({ field, value, onChange }) => {
   );
 };
 
+// Checkbox list, any number of answers. The value is an array of the ticked
+// options plus the typed "อื่นๆ" text ('' while ticked but not filled in yet,
+// which validateSet rejects).
+const CheckboxesField = ({ field, value, onChange }) => {
+  const opts = field.options || [];
+  const initial = Array.isArray(value) ? value : [];
+  const [picked, setPicked] = useState(() => initial.filter((v) => opts.includes(v)));
+  const [other, setOther] = useState(() =>
+    (field.allowOther ? initial.find((v) => !opts.includes(v)) ?? null : null)); // null = not ticked
+  const rowCls = 'flex items-center gap-2 text-sm text-gray-700 dark:text-yrugray-200';
+  const boxCls = 'w-4 h-4 accent-yrupink-500';
+
+  const update = (nextPicked, nextOther) => {
+    setPicked(nextPicked);
+    setOther(nextOther);
+    onChange([
+      ...opts.filter((o) => nextPicked.includes(o)), // keep the form's option order
+      ...(nextOther === null ? [] : [nextOther]),
+    ]);
+  };
+
+  return (
+    <div className="space-y-1.5">
+      {opts.map((o, i) => (
+        <label key={i} className={rowCls}>
+          <input
+            type="checkbox"
+            checked={picked.includes(o)}
+            onChange={(e) =>
+              update(e.target.checked ? [...picked, o] : picked.filter((x) => x !== o), other)}
+            className={boxCls}
+          />
+          {o}
+        </label>
+      ))}
+      {field.allowOther && (
+        <label className={rowCls}>
+          <input
+            type="checkbox"
+            checked={other !== null}
+            onChange={(e) => update(picked, e.target.checked ? '' : null)}
+            className={boxCls}
+          />
+          อื่นๆ (ระบุ)
+        </label>
+      )}
+      {other !== null && (
+        <input
+          value={other}
+          onChange={(e) => update(picked, e.target.value)}
+          placeholder="โปรดระบุ"
+          aria-label={`${cleanLabel(field.label)} อื่นๆ โปรดระบุ`}
+          autoFocus
+          className={inputCls}
+        />
+      )}
+    </div>
+  );
+};
+
 // Single field renderer.
 const RegField = ({ field, value, onChange }) => {
   const common = { value: value ?? '', onChange: (e) => onChange(e.target.value), className: inputCls };
@@ -113,6 +173,8 @@ const RegField = ({ field, value, onChange }) => {
       return <DropdownField field={field} value={value} onChange={onChange} />;
     case 'multiple_choice':
       return <MultipleChoiceField field={field} value={value} onChange={onChange} />;
+    case 'checkboxes':
+      return <CheckboxesField field={field} value={value} onChange={onChange} />;
     case 'paragraph':
       return <textarea {...common} rows={3} className={`${inputCls} resize-none`} />;
     case 'phone':
@@ -141,6 +203,8 @@ const FieldRow = ({ field, value, onChange }) => (
 // Validate one answer set; returns an error message or null.
 const validateSet = (fields, ans) => {
   for (const f of fields) {
+    if (Array.isArray(ans[f.key]) && ans[f.key].some((x) => !String(x).trim()))
+      return `กรุณาระบุคำตอบ "อื่นๆ" ในข้อ "${cleanLabel(f.label)}"`;
     const v = String(ans[f.key] ?? '').trim();
     if (f.required && !v) return `กรุณากรอก "${cleanLabel(f.label)}"`;
     if (v && f.type === 'phone' && v.replace(/\D/g, '').length !== 10)
@@ -151,11 +215,17 @@ const validateSet = (fields, ans) => {
   return null;
 };
 
-// Normalize core values before sending (phone → digits only).
+// Normalize values before sending: phone → digits only, checkbox answers
+// trimmed without repeats. Core fields are plain text columns on the
+// participant, so their checkbox answers are sent as one string.
 const normalizeAns = (fields, ans) => {
   const out = { ...ans };
   for (const f of fields) {
     if (f.type === 'phone' && out[f.key]) out[f.key] = String(out[f.key]).replace(/\D/g, '');
+    if (Array.isArray(out[f.key])) {
+      const list = [...new Set(out[f.key].map((x) => String(x).trim()).filter(Boolean))];
+      out[f.key] = f.core ? list.join(', ') : list;
+    }
   }
   return out;
 };

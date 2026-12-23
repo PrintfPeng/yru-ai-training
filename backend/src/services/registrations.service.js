@@ -81,6 +81,7 @@ export async function listPublicRegistrants(activitySlug) {
       .map((c) => {
         let v = fd[c.key];
         if ((v == null || v === '') && c.key === 'organization') v = r.organization; // old data
+        if (Array.isArray(v)) v = v.join(', '); // checkboxes
         return v == null ? '' : String(v).trim();
       })
       .filter((v) => v && v !== '-');
