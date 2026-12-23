@@ -16,6 +16,7 @@ import {
 import { createPortal } from 'react-dom';
 import DynamicFormBuilder from '../components/DynamicFormBuilder';
 import AssessmentResponses from '../components/AssessmentResponses';
+import { otherSettings } from '../components/ChoiceFields';
 import CertificateEditor, { DEFAULT_ELEMENTS } from '../components/CertificateEditor';
 import { ScaledCert, SAMPLE_SUBSTITUTIONS } from '../components/CertificateRenderer';
 import { activitiesApi, assessmentsApi, certificatesApi, ApiError } from '../api';
@@ -128,6 +129,7 @@ const CreateAssessment = ({ activity: presetActivity, embedded = false }) => {
           options: f.options || [],
           required: !!f.required,
           ...(f.scaleMax ? { scaleMax: f.scaleMax } : {}),
+          ...otherSettings(f),
         })));
         // Rebuild cert config
         if (cfg) {
@@ -176,6 +178,7 @@ const CreateAssessment = ({ activity: presetActivity, embedded = false }) => {
           options: q.options?.length ? q.options : undefined,
           // rating_matrix: persist the numeric scale (rows live in `options`)
           scaleMax: q.type === 'rating_matrix' ? (q.scaleMax ?? 5) : undefined,
+          ...otherSettings(q),
         })),
       };
       // Store cert config as JSON in the description tail so it survives a round

@@ -4,6 +4,7 @@ import { assessmentsApi, ApiError } from '../api';
 import Navbar from '../components/Navbar';
 import PageBack from '../components/PageBack';
 import Breadcrumb from '../components/Breadcrumb';
+import ChoiceField, { cleanChoice, hasBlankOther } from '../components/ChoiceFields';
 
 const AssessmentSurvey = ({ activity, registrant, onComplete, onCancel, onNavigate, isAdmin }) => {
   const [assessment, setAssessment] = useState(null);
@@ -33,6 +34,8 @@ const AssessmentSurvey = ({ activity, registrant, onComplete, onCancel, onNaviga
       question: f.label,
       options: f.options,
       scaleMax: f.scaleMax,
+      allowOther: f.allowOther,
+      otherLabel: f.otherLabel,
       required: !!f.required,
       helpText: f.helpText,
     }));
@@ -44,7 +47,8 @@ const AssessmentSurvey = ({ activity, registrant, onComplete, onCancel, onNaviga
       const rows = q.options || [];
       return rows.length > 0 && rows.every((_, i) => v && v[i] != null);
     }
-    return v !== undefined && v !== null && v !== '' && (!Array.isArray(v) || v.length > 0);
+    const c = cleanChoice(v, q.options); // a blank or spaces-only "other" is not an answer
+    return c !== undefined && c !== null && c !== '' && (!Array.isArray(c) || c.length > 0);
   };
 
   const answeredCount = useMemo(
@@ -75,33 +79,33 @@ const AssessmentSurvey = ({ activity, registrant, onComplete, onCancel, onNaviga
   const validate = () => {
     const errs = {};
     questions.forEach((q) => {
+      if (hasBlankOther(answers[q.id])) { errs[q.id] = 'กรุณาระบุคำตอบอื่นๆ'; return; }
       if (!q.required) return;
       if (!isAnswered(q, answers[q.id])) {
         errs[q.id] = q.type === 'rating_matrix' ? 'กรุณาให้คะแนนครบทุกข้อย่อย' : 'กรุณาตอบข้อนี้';
       }
     });
     setErrors(errs);
-    return Object.keys(errs).length === 0;
+    return questions.find((q) => errs[q.id])?.id ?? null; // first question to fix
   };
 
   const handleSubmit = async () => {
-    if (!validate()) {
-      const errs = {};
-      questions.forEach((q) => {
-        if (q.required && !isAnswered(q, answers[q.id])) errs[q.id] = 1;
-      });
-      const firstErrorId = Object.keys(errs)[0];
-      if (firstErrorId) {
-        document.getElementById(`q-${firstErrorId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
+    const firstErrorId = validate();
+    if (firstErrorId !== null) {
+      document.getElementById(`q-${firstErrorId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
+    const cleaned = Object.fromEntries(
+      questions
+        .filter((q) => answers[q.id] !== undefined)
+        .map((q) => [q.id, cleanChoice(answers[q.id], q.options)])
+    );
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const result = await assessmentsApi.submit(assessment.id, registrant.id, answers);
+      const result = await assessmentsApi.submit(assessment.id, registrant.id, cleaned);
       // result = { registration_id, certificate: { id, certificate_code, ... } }
-      onComplete(answers, result);
+      onComplete(cleaned, result);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'ALREADY_SUBMITTED') {
         setSubmitError('คุณเคยส่งแบบประเมินนี้ไปแล้ว');
@@ -272,6 +276,13 @@ const QuestionCard = ({ index, question, value, error, onChange }) => (
   </div>
 );
 
+const choiceRowCls = (checked) =>
+  `flex items-center gap-3 p-3 rounded-lg border text-sm cursor-pointer select-none transition-colors ${
+    checked
+      ? 'bg-yrupink-500/10 border-yrupink-500 text-gray-900 dark:text-white'
+      : 'bg-gray-50 dark:bg-yrugray-800 border-gray-200 dark:border-yrugray-700 text-gray-700 dark:text-yrugray-200 hover:border-yrupink-500/50'
+  }`;
+
 const AnswerInput = ({ question, value, onChange }) => {
   const baseCls =
     'w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-yrugray-800 border border-gray-200 dark:border-yrugray-700 text-gray-900 dark:text-white focus:outline-none focus:border-yrupink-500 focus:ring-1 focus:ring-yrupink-500';
@@ -300,77 +311,17 @@ const AnswerInput = ({ question, value, onChange }) => {
       );
 
     case 'multiple_choice':
-      return (
-        <div className="space-y-2">
-          {question.options.map((opt, i) => (
-            <label
-              key={i}
-              className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer select-none transition-colors ${
-                value === opt
-                  ? 'bg-yrupink-500/10 border-yrupink-500 text-gray-900 dark:text-white'
-                  : 'bg-gray-50 dark:bg-yrugray-800 border-gray-200 dark:border-yrugray-700 text-gray-700 dark:text-yrugray-200 hover:border-yrupink-500/50'
-              }`}
-            >
-              <input
-                type="radio"
-                name={question.id}
-                checked={value === opt}
-                onChange={() => onChange(opt)}
-                className="w-4 h-4 accent-yrupink-500"
-              />
-              <span className="text-sm">{opt}</span>
-            </label>
-          ))}
-        </div>
-      );
-
     case 'checkboxes':
-      return (
-        <div className="space-y-2">
-          {question.options.map((opt, i) => {
-            const current = Array.isArray(value) ? value : [];
-            const checked = current.includes(opt);
-            return (
-              <label
-                key={i}
-                className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer select-none transition-colors ${
-                  checked
-                    ? 'bg-yrupink-500/10 border-yrupink-500 text-gray-900 dark:text-white'
-                    : 'bg-gray-50 dark:bg-yrugray-800 border-gray-200 dark:border-yrugray-700 text-gray-700 dark:text-yrugray-200 hover:border-yrupink-500/50'
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => {
-                    const next = checked
-                      ? current.filter((o) => o !== opt)
-                      : [...current, opt];
-                    onChange(next);
-                  }}
-                  className="w-4 h-4 accent-yrupink-500"
-                />
-                <span className="text-sm">{opt}</span>
-              </label>
-            );
-          })}
-        </div>
-      );
-
     case 'dropdown':
       return (
-        <select
-          value={value || ''}
-          onChange={(e) => onChange(e.target.value)}
-          className={baseCls}
-        >
-          <option value="">— เลือกคำตอบ —</option>
-          {question.options.map((opt, i) => (
-            <option key={i} value={opt}>
-              {opt}
-            </option>
-          ))}
-        </select>
+        <ChoiceField
+          field={question}
+          value={value}
+          onChange={onChange}
+          inputCls={baseCls}
+          rowCls={choiceRowCls}
+          emptyLabel="— เลือกคำตอบ —"
+        />
       );
 
     case 'file_upload':

@@ -1,4 +1,5 @@
 import React from 'react';
+import { otherSettings } from './ChoiceFields';
 import { Lock, Users } from 'lucide-react';
 import DynamicFormBuilder, { makeRegistrationDefaults } from './DynamicFormBuilder';
 
@@ -45,7 +46,7 @@ export const schemaToEditorState = (activity) => {
       // Custom questions keep the key they were saved with, so answers already
       // stored under it stay attached to this question after reorder/insert/delete.
       ...(!f.core && f.key ? { fieldKey: f.key } : {}),
-      ...(f.allowOther ? { allowOther: true } : {}),
+      ...otherSettings(f),
       ...(typeof f.showInPublicList === 'boolean' ? { showInPublicList: f.showInPublicList } : {}),
     }));
     // The 5 core questions (prefix/first/last/phone/email) are mandatory — the
@@ -95,7 +96,7 @@ export const editorStateToPayload = (state) => {
       required: !!q.required,
       options:  q.options?.length ? q.options : undefined,
       ...(q.key ? { core: true } : {}),
-      ...(q.allowOther ? { allowOther: true } : {}),
+      ...otherSettings(q),
       ...(typeof q.showInPublicList === 'boolean' ? { showInPublicList: q.showInPublicList } : {}),
     })),
   } : null;

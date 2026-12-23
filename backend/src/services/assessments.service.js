@@ -390,7 +390,10 @@ export async function getResponseSummary(assessmentId) {
       const scaleMax = Math.max(...f.options.map(labelScore));
       let sum = 0, count = 0;
       for (const data of responses) {
-        const n = labelScore(data?.[f.id]);
+        const v = data?.[f.id];
+        // Typed "other" text is not a score, even if it contains a Likert word.
+        if (f.allowOther && !f.options.includes(v)) continue;
+        const n = labelScore(v);
         if (n !== null) { sum += n; count += 1; }
       }
       grandSum += count && scaleMax ? (sum / scaleMax) * 5 : 0;

@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { CheckCircle2, XCircle, Loader2, Send, Users } from 'lucide-react';
 import { registrationsApi, ApiError } from '../api';
+import ChoiceField, { cleanChoice, hasBlankOther } from './ChoiceFields';
 
 // Fallback schema for older activities with no register_form_schema.
 const CORE_FALLBACK = [
@@ -26,155 +27,16 @@ const ensureCore = (fields) => {
 
 const cleanLabel = (s) => String(s || '').replace(/^สมาชิกคนที่\s*\d+\s*·\s*/, '');
 
-const OTHER = '__other__';
-
-// Dropdown with an optional "อื่นๆ (ระบุ)" choice that reveals a free-text box.
-// The stored value is always the final answer (the typed text when "other").
-const DropdownField = ({ field, value, onChange }) => {
-  const opts = field.options || [];
-  // "other" when a value exists that isn't one of the fixed options.
-  const [other, setOther] = useState(!!field.allowOther && !!value && !opts.includes(value));
-  const selectVal = other ? OTHER : (value ?? '');
-  return (
-    <>
-      <select
-        value={selectVal}
-        onChange={(e) => {
-          if (e.target.value === OTHER) { setOther(true); onChange(''); }
-          else { setOther(false); onChange(e.target.value); }
-        }}
-        className={inputCls}
-      >
-        <option value="">— เลือก —</option>
-        {opts.map((o, i) => <option key={i} value={o}>{o}</option>)}
-        {field.allowOther && <option value={OTHER}>อื่นๆ (ระบุ)</option>}
-      </select>
-      {other && (
-        <input
-          value={value ?? ''}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="โปรดระบุ"
-          className={`${inputCls} mt-2`}
-        />
-      )}
-    </>
-  );
-};
-
-// Radio list with the same optional "อื่นๆ (ระบุ)" choice as DropdownField.
-const MultipleChoiceField = ({ field, value, onChange }) => {
-  const opts = field.options || [];
-  const [other, setOther] = useState(!!field.allowOther && !!value && !opts.includes(value));
-  const rowCls = 'flex items-center gap-2 text-sm text-gray-700 dark:text-yrugray-200';
-  const radioCls = 'w-4 h-4 accent-yrupink-500';
-  return (
-    <div className="space-y-1.5">
-      {opts.map((o, i) => (
-        <label key={i} className={rowCls}>
-          <input
-            type="radio"
-            checked={!other && value === o}
-            onChange={() => { setOther(false); onChange(o); }}
-            className={radioCls}
-          />
-          {o}
-        </label>
-      ))}
-      {field.allowOther && (
-        <label className={rowCls}>
-          <input
-            type="radio"
-            checked={other}
-            onChange={() => { setOther(true); onChange(''); }}
-            className={radioCls}
-          />
-          อื่นๆ (ระบุ)
-        </label>
-      )}
-      {other && (
-        <input
-          value={value ?? ''}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="โปรดระบุ"
-          aria-label={`${cleanLabel(field.label)} อื่นๆ โปรดระบุ`}
-          autoFocus
-          className={inputCls}
-        />
-      )}
-    </div>
-  );
-};
-
-// Checkbox list, any number of answers. The value is an array of the ticked
-// options plus the typed "อื่นๆ" text ('' while ticked but not filled in yet,
-// which validateSet rejects).
-const CheckboxesField = ({ field, value, onChange }) => {
-  const opts = field.options || [];
-  const initial = Array.isArray(value) ? value : [];
-  const [picked, setPicked] = useState(() => initial.filter((v) => opts.includes(v)));
-  const [other, setOther] = useState(() =>
-    (field.allowOther ? initial.find((v) => !opts.includes(v)) ?? null : null)); // null = not ticked
-  const rowCls = 'flex items-center gap-2 text-sm text-gray-700 dark:text-yrugray-200';
-  const boxCls = 'w-4 h-4 accent-yrupink-500';
-
-  const update = (nextPicked, nextOther) => {
-    setPicked(nextPicked);
-    setOther(nextOther);
-    onChange([
-      ...opts.filter((o) => nextPicked.includes(o)), // keep the form's option order
-      ...(nextOther === null ? [] : [nextOther]),
-    ]);
-  };
-
-  return (
-    <div className="space-y-1.5">
-      {opts.map((o, i) => (
-        <label key={i} className={rowCls}>
-          <input
-            type="checkbox"
-            checked={picked.includes(o)}
-            onChange={(e) =>
-              update(e.target.checked ? [...picked, o] : picked.filter((x) => x !== o), other)}
-            className={boxCls}
-          />
-          {o}
-        </label>
-      ))}
-      {field.allowOther && (
-        <label className={rowCls}>
-          <input
-            type="checkbox"
-            checked={other !== null}
-            onChange={(e) => update(picked, e.target.checked ? '' : null)}
-            className={boxCls}
-          />
-          อื่นๆ (ระบุ)
-        </label>
-      )}
-      {other !== null && (
-        <input
-          value={other}
-          onChange={(e) => update(picked, e.target.value)}
-          placeholder="โปรดระบุ"
-          aria-label={`${cleanLabel(field.label)} อื่นๆ โปรดระบุ`}
-          autoFocus
-          className={inputCls}
-        />
-      )}
-    </div>
-  );
-};
+const choiceRowCls = () => 'flex items-center gap-2 text-sm text-gray-700 dark:text-yrugray-200';
 
 // Single field renderer.
 const RegField = ({ field, value, onChange }) => {
   const common = { value: value ?? '', onChange: (e) => onChange(e.target.value), className: inputCls };
   switch (field.type) {
     case 'dropdown':
-      return <DropdownField field={field} value={value} onChange={onChange} />;
     case 'multiple_choice':
-      return <MultipleChoiceField field={field} value={value} onChange={onChange} />;
     case 'checkboxes':
-      return <CheckboxesField field={field} value={value} onChange={onChange} />;
+      return <ChoiceField field={field} value={value} onChange={onChange} inputCls={inputCls} rowCls={choiceRowCls} />;
     case 'paragraph':
       return <textarea {...common} rows={3} className={`${inputCls} resize-none`} />;
     case 'phone':
@@ -203,8 +65,7 @@ const FieldRow = ({ field, value, onChange }) => (
 // Validate one answer set; returns an error message or null.
 const validateSet = (fields, ans) => {
   for (const f of fields) {
-    if (Array.isArray(ans[f.key]) && ans[f.key].some((x) => !String(x).trim()))
-      return `กรุณาระบุคำตอบ "อื่นๆ" ในข้อ "${cleanLabel(f.label)}"`;
+    if (hasBlankOther(ans[f.key])) return `กรุณาระบุคำตอบอื่นๆ ในข้อ "${cleanLabel(f.label)}"`;
     const v = String(ans[f.key] ?? '').trim();
     if (f.required && !v) return `กรุณากรอก "${cleanLabel(f.label)}"`;
     if (v && f.type === 'phone' && v.replace(/\D/g, '').length !== 10)
@@ -223,7 +84,7 @@ const normalizeAns = (fields, ans) => {
   for (const f of fields) {
     if (f.type === 'phone' && out[f.key]) out[f.key] = String(out[f.key]).replace(/\D/g, '');
     if (Array.isArray(out[f.key])) {
-      const list = [...new Set(out[f.key].map((x) => String(x).trim()).filter(Boolean))];
+      const list = cleanChoice(out[f.key], f.options);
       out[f.key] = f.core ? list.join(', ') : list;
     }
   }

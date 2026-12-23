@@ -17,6 +17,7 @@ import {
   AtSign,
   X,
 } from 'lucide-react';
+import { DEFAULT_OTHER_LABEL, supportsOther } from './ChoiceFields';
 
 // Question type registry — เพิ่ม/ลด ที่นี่ครบจบใน object เดียว
 export const QUESTION_TYPES = [
@@ -361,18 +362,30 @@ const QuestionEditor = ({
             <TypePreview type={question.type} />
           )}
 
-          {/* The assessment form has no "อื่นๆ" support for these, so offer
-              multiple choice / checkboxes only in the registration form (publicListToggle). */}
-          {(question.type === 'dropdown' || (publicListToggle && ['multiple_choice', 'checkboxes'].includes(question.type))) && (
-            <label className="flex items-center gap-2 text-[15px] text-slate-700 dark:text-yrugray-300 cursor-pointer select-none mt-1">
-              <input
-                type="checkbox"
-                checked={!!question.allowOther}
-                onChange={(e) => onUpdate({ allowOther: e.target.checked })}
-                className="w-4 h-4 accent-yrupink-500"
-              />
-              อนุญาตให้เลือก “อื่นๆ” แล้วกรอกเอง
-            </label>
+          {supportsOther(question.type) && (
+            <div className="space-y-2 mt-1">
+              <label className="flex items-center gap-2 text-[15px] text-slate-700 dark:text-yrugray-300 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={!!question.allowOther}
+                  onChange={(e) => onUpdate({ allowOther: e.target.checked })}
+                  className="w-4 h-4 accent-yrupink-500"
+                />
+                อนุญาตให้เลือก “อื่นๆ” แล้วกรอกเอง
+              </label>
+              {question.allowOther && (
+                <label className="flex flex-col sm:flex-row sm:items-center gap-2 pl-6 text-[15px] text-slate-700 dark:text-yrugray-300">
+                  <span className="whitespace-nowrap">ข้อความของตัวเลือกนี้</span>
+                  <input
+                    value={question.otherLabel || ''}
+                    onChange={(e) => onUpdate({ otherLabel: e.target.value })}
+                    maxLength={100}
+                    placeholder={`เช่น อื่นๆ โปรดระบุ (ถ้าเว้นว่างจะใช้ “${DEFAULT_OTHER_LABEL}”)`}
+                    className={inputCls}
+                  />
+                </label>
+              )}
+            </div>
           )}
 
           <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-yrugray-800">

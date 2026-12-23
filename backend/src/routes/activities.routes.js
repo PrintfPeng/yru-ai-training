@@ -62,7 +62,8 @@ const createBody = z.object({
       required: z.boolean().optional(),
       core:     z.boolean().optional(),
       member:   z.number().int().min(1).max(20).optional(), // team: which member block (1-based)
-      allowOther: z.boolean().optional(),                   // dropdown: allow "อื่นๆ" free text
+      allowOther: z.boolean().optional(),                   // choice types: allow "อื่นๆ" free text
+      otherLabel: z.string().max(100).optional(),           // wording of that option, set by the admin
       showInPublicList: z.boolean().optional(),             // show this column in the public registrant card
     })),
   }).nullable().optional(),

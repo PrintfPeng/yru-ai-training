@@ -18,6 +18,8 @@ const formField = z.object({
   required:   z.boolean().optional(),
   options:    z.array(z.string()).optional(),
   scaleMax:   z.number().int().min(2).max(10).optional(), // rating_matrix: top of the score scale
+  allowOther: z.boolean().optional(),          // choice types: "other" option with free text
+  otherLabel: z.string().max(100).optional(),  // its wording, set by the admin
   helpText:   z.string().max(500).optional(),
   validation: z.record(z.any()).optional(),
 });
