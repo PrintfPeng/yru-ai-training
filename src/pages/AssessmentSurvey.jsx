@@ -4,7 +4,7 @@ import { assessmentsApi, ApiError } from '../api';
 import Navbar from '../components/Navbar';
 import PageBack from '../components/PageBack';
 import Breadcrumb from '../components/Breadcrumb';
-import ChoiceField, { cleanChoice, hasBlankOther } from '../components/ChoiceFields';
+import ChoiceField, { cleanChoice, hasMissingText } from '../components/ChoiceFields';
 
 const AssessmentSurvey = ({ activity, registrant, onComplete, onCancel, onNavigate, isAdmin }) => {
   const [assessment, setAssessment] = useState(null);
@@ -36,6 +36,7 @@ const AssessmentSurvey = ({ activity, registrant, onComplete, onCancel, onNaviga
       scaleMax: f.scaleMax,
       allowOther: f.allowOther,
       otherLabel: f.otherLabel,
+      textOptions: f.textOptions,
       required: !!f.required,
       helpText: f.helpText,
     }));
@@ -79,7 +80,7 @@ const AssessmentSurvey = ({ activity, registrant, onComplete, onCancel, onNaviga
   const validate = () => {
     const errs = {};
     questions.forEach((q) => {
-      if (hasBlankOther(answers[q.id])) { errs[q.id] = 'กรุณาระบุคำตอบอื่นๆ'; return; }
+      if (hasMissingText(q, answers[q.id])) { errs[q.id] = 'กรุณากรอกช่อง "โปรดระบุ" ของตัวเลือกที่เลือก'; return; }
       if (!q.required) return;
       if (!isAnswered(q, answers[q.id])) {
         errs[q.id] = q.type === 'rating_matrix' ? 'กรุณาให้คะแนนครบทุกข้อย่อย' : 'กรุณาตอบข้อนี้';

@@ -63,6 +63,7 @@ const createBody = z.object({
       core:     z.boolean().optional(),
       member:   z.number().int().min(1).max(20).optional(), // team: which member block (1-based)
       allowOther: z.boolean().optional(),                   // choice types: allow "อื่นๆ" free text
+      textOptions: z.array(z.number().int().min(0).max(500)).optional(), // indexes of options that carry a text box
       otherLabel: z.string().max(100).optional(),           // wording of that option, set by the admin
       showInPublicList: z.boolean().optional(),             // show this column in the public registrant card
     })),

@@ -253,6 +253,15 @@ const labelScore = (opt) => {
   return hit ? hit[1] : null;
 };
 
+// Options in `textOptions` are answered as "<option> <typed text>" (see
+// ChoiceFields.jsx). Returns the plain option so those answers count together.
+const baseOption = (f, v) => {
+  const options = f.options || [];
+  if (typeof v !== 'string' || !f.textOptions?.length || options.includes(v)) return v;
+  return options.find((o, i) =>
+    f.textOptions.includes(i) && v.startsWith(`${String(o).trim()} `)) ?? v;
+};
+
 const isNumericScale = (f) =>
   SCALE_TYPES.includes(f.type) &&
   Array.isArray(f.options) && f.options.length > 0 &&
@@ -390,7 +399,7 @@ export async function getResponseSummary(assessmentId) {
       const scaleMax = Math.max(...f.options.map(labelScore));
       let sum = 0, count = 0;
       for (const data of responses) {
-        const v = data?.[f.id];
+        const v = baseOption(f, data?.[f.id]);
         // Typed "other" text is not a score, even if it contains a Likert word.
         if (f.allowOther && !f.options.includes(v)) continue;
         const n = labelScore(v);
@@ -416,8 +425,9 @@ export async function getResponseSummary(assessmentId) {
     .map((f) => {
       const counts = new Map((f.options || []).map((o) => [o, 0]));
       let total = 0;
-      const bump = (val) => {
-        if (val == null || val === '') return;
+      const bump = (answer) => {
+        if (answer == null || answer === '') return;
+        const val = baseOption(f, answer);
         counts.set(val, (counts.get(val) || 0) + 1); // keeps "other" values too
         total += 1;
       };

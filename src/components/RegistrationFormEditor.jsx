@@ -1,5 +1,5 @@
 import React from 'react';
-import { otherSettings } from './ChoiceFields';
+import { choiceSettings } from './ChoiceFields';
 import { Check, Lock, Users, X } from 'lucide-react';
 import DynamicFormBuilder, { CORE_FIELDS, applyCoreRules, makeRegistrationDefaults } from './DynamicFormBuilder';
 
@@ -46,7 +46,7 @@ export const schemaToEditorState = (activity) => {
       // Custom questions keep the key they were saved with, so answers already
       // stored under it stay attached to this question after reorder/insert/delete.
       ...(!f.core && f.key ? { fieldKey: f.key } : {}),
-      ...otherSettings(f),
+      ...choiceSettings(f),
       ...(typeof f.showInPublicList === 'boolean' ? { showInPublicList: f.showInPublicList } : {}),
     }));
   } else {
@@ -103,7 +103,7 @@ export const editorStateToPayload = (state) => {
       required: !!q.required,
       options:  q.options?.length ? q.options : undefined,
       ...(q.key ? { core: true } : {}),
-      ...otherSettings(q),
+      ...choiceSettings(q),
       ...(typeof q.showInPublicList === 'boolean' ? { showInPublicList: q.showInPublicList } : {}),
     })),
   } : null;

@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { CheckCircle2, XCircle, Loader2, Send, Users } from 'lucide-react';
 import { registrationsApi, ApiError } from '../api';
-import ChoiceField, { cleanChoice, hasBlankOther } from './ChoiceFields';
+import ChoiceField, { cleanChoice, hasMissingText } from './ChoiceFields';
 
 // Fallback schema for older activities with no register_form_schema.
 const CORE_FALLBACK = [
@@ -66,7 +66,7 @@ const FieldRow = ({ field, value, onChange }) => (
 // Validate one answer set; returns an error message or null.
 const validateSet = (fields, ans) => {
   for (const f of fields) {
-    if (hasBlankOther(ans[f.key])) return `กรุณาระบุคำตอบอื่นๆ ในข้อ "${cleanLabel(f.label)}"`;
+    if (hasMissingText(f, ans[f.key])) return `กรุณากรอกช่อง "โปรดระบุ" ของตัวเลือกที่เลือก ในข้อ "${cleanLabel(f.label)}"`;
     const v = String(ans[f.key] ?? '').trim();
     if (f.required && !v) return `กรุณากรอก "${cleanLabel(f.label)}"`;
     if (v && f.type === 'phone' && v.replace(/\D/g, '').length !== 10)

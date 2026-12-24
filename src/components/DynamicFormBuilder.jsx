@@ -16,8 +16,9 @@ import {
   Phone as PhoneIcon,
   AtSign,
   X,
+  TextCursorInput,
 } from 'lucide-react';
-import { DEFAULT_OTHER_LABEL, supportsOther } from './ChoiceFields';
+import { DEFAULT_OTHER_LABEL, isChoiceType } from './ChoiceFields';
 
 // Question type registry — เพิ่ม/ลด ที่นี่ครบจบใน object เดียว
 export const QUESTION_TYPES = [
@@ -187,7 +188,16 @@ const DynamicFormBuilder = ({
   const removeOption = (qid, idx) =>
     onChange(
       questions.map((q) =>
-        q.id === qid ? { ...q, options: q.options.filter((_, i) => i !== idx) } : q
+        q.id === qid
+          ? {
+              ...q,
+              options: q.options.filter((_, i) => i !== idx),
+              // textOptions holds option indexes: follow the shift.
+              ...(q.textOptions
+                ? { textOptions: q.textOptions.filter((i) => i !== idx).map((i) => (i > idx ? i - 1 : i)) }
+                : {}),
+            }
+          : q
       )
     );
 
@@ -411,12 +421,19 @@ const QuestionEditor = ({
               onAdd={onAddOption}
               onUpdate={onUpdateOption}
               onRemove={onRemoveOption}
+              textOptions={question.textOptions}
+              onToggleText={isChoiceType(question.type)
+                ? (i) => {
+                    const cur = question.textOptions || [];
+                    onUpdate({ textOptions: cur.includes(i) ? cur.filter((x) => x !== i) : [...cur, i] });
+                  }
+                : undefined}
             />
           ) : (
             <TypePreview type={question.type} />
           )}
 
-          {supportsOther(question.type) && (
+          {isChoiceType(question.type) && (
             <div className="space-y-2 mt-1">
               <label className="flex items-center gap-2 text-[15px] text-slate-700 dark:text-yrugray-300 cursor-pointer select-none">
                 <input
@@ -481,7 +498,8 @@ const QuestionEditor = ({
   );
 };
 
-const OptionsEditor = ({ type, options, onAdd, onUpdate, onRemove }) => {
+// onToggleText (choice types only): give an option a text box on its own line.
+const OptionsEditor = ({ type, options, onAdd, onUpdate, onRemove, textOptions = [], onToggleText }) => {
   const isMatrix = type === 'rating_matrix';
   const noun = isMatrix ? 'ข้อย่อย' : 'ตัวเลือก';
   const marker = (i) => {
@@ -503,6 +521,22 @@ const OptionsEditor = ({ type, options, onAdd, onUpdate, onRemove }) => {
             className={`${inputCls} flex-1`}
             placeholder={isMatrix ? `ข้อย่อย ${i + 1} (เช่น ด้านสถานที่)` : `ตัวเลือก ${i + 1}`}
           />
+          {onToggleText && (
+            <button
+              type="button"
+              onClick={() => onToggleText(i)}
+              aria-pressed={textOptions.includes(i)}
+              title="ให้ผู้ตอบกรอกข้อความต่อท้ายตัวเลือกนี้ ในบรรทัดเดียวกัน"
+              className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-sm whitespace-nowrap transition-colors ${
+                textOptions.includes(i)
+                  ? 'bg-yrupink-500/10 border-yrupink-500 text-yrupink-600 dark:text-yrupink-400'
+                  : 'border-slate-300 dark:border-yrugray-700 text-slate-600 dark:text-yrugray-400 hover:border-yrupink-500/50'
+              }`}
+            >
+              <TextCursorInput className="w-4 h-4" />
+              {textOptions.includes(i) ? 'มีช่องกรอก' : 'เพิ่มช่องกรอก'}
+            </button>
+          )}
           {options.length > 1 && (
             <button
               type="button"
