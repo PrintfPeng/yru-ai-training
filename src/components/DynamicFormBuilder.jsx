@@ -42,13 +42,13 @@ export const DEFAULT_SCALE_MAX = 5;
 // ----- Registration form: participant data a question can be mapped to -----
 // The mapping is stored as the question's `key`. The required ones must each be
 // mapped before a form can be saved: phone identifies the applicant for the
-// assessment, the name goes on the certificate, email is the participant's
-// unique key. Their type and "required" are fixed.
+// assessment and the name goes on the certificate. `type` fixes the question
+// type, `required` fixes "บังคับตอบ".
 export const CORE_FIELDS = [
   { key: 'first_name',   label: 'ชื่อ',               type: 'short_answer', required: true },
   { key: 'last_name',    label: 'นามสกุล',            type: 'short_answer', required: true },
   { key: 'phone',        label: 'เบอร์โทรศัพท์',       type: 'phone',        required: true },
-  { key: 'email',        label: 'อีเมล',              type: 'email',        required: true },
+  { key: 'email',        label: 'อีเมล',              type: 'email' },
   { key: 'prefix',       label: 'คำนำหน้าชื่อ' },
   { key: 'organization', label: 'โรงเรียน / หน่วยงาน' },
 ];
@@ -57,7 +57,12 @@ const coreField = (key) => CORE_FIELDS.find((c) => c.key === key);
 
 export const applyCoreRules = (q) => {
   const core = coreField(q.key);
-  return core?.required ? { ...q, type: core.type, required: true } : q;
+  if (!core) return q;
+  return {
+    ...q,
+    ...(core.type ? { type: core.type } : {}),
+    ...(core.required ? { required: true } : {}),
+  };
 };
 
 // ----- Registration-form questions for old activities saved without a form -----
@@ -352,8 +357,8 @@ const QuestionEditor = ({
               <select
                 value={question.type}
                 onChange={(e) => onUpdate({ type: e.target.value })}
-                disabled={!!core?.required}
-                title={core?.required ? `ข้อมูล “${core.label}” ใช้ประเภทนี้เท่านั้น` : undefined}
+                disabled={!!core?.type}
+                title={core?.type ? `ข้อมูล “${core.label}” ใช้ประเภทนี้เท่านั้น` : undefined}
                 className={`${inputCls} pl-9 pr-8 appearance-none cursor-pointer min-w-[240px] disabled:opacity-60 disabled:cursor-not-allowed`}
               >
                 {QUESTION_TYPES.map((t) => (

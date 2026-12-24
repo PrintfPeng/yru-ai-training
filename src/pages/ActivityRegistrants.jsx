@@ -676,7 +676,7 @@ const AddRegistrantModal = ({ onClose, onSave }) => {
     const name = form.fullName.trim();
     const phone = form.phone.replace(/\D/g, '');
     if (!name) { setErr('กรุณากรอกชื่อ - นามสกุล'); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) { setErr('กรุณากรอกอีเมลให้ถูกต้อง'); return; }
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) { setErr('กรุณากรอกอีเมลให้ถูกต้อง'); return; }
     if (phone.length !== 10) { setErr('เบอร์โทรต้องมี 10 หลัก'); return; }
     setSubmitting(true);
     try {
@@ -705,8 +705,8 @@ const AddRegistrantModal = ({ onClose, onSave }) => {
           <Field label="ชื่อ - นามสกุล" icon={<User className="w-4 h-4" />} required className="md:col-span-2">
             <input value={form.fullName} onChange={(e) => change('fullName', e.target.value)} required className={inputCls} placeholder="เช่น สมชาย ใจดี" />
           </Field>
-          <Field label="อีเมล" icon={<Mail className="w-4 h-4" />} required>
-            <input type="email" value={form.email} onChange={(e) => change('email', e.target.value)} required className={inputCls} />
+          <Field label="อีเมล" icon={<Mail className="w-4 h-4" />}>
+            <input type="email" value={form.email} onChange={(e) => change('email', e.target.value)} className={inputCls} />
           </Field>
           <Field label="เบอร์โทร (10 หลัก)" icon={<Phone className="w-4 h-4" />} required>
             <input type="tel" inputMode="numeric" maxLength={10} value={form.phone} onChange={(e) => change('phone', e.target.value)} required className={inputCls} placeholder="08XXXXXXXX" />
@@ -774,12 +774,11 @@ const EditRegistrantModal = ({ registrant, onClose, onSave }) => {
             />
           </Field>
 
-          <Field label="อีเมล" icon={<Mail className="w-4 h-4" />} required>
+          <Field label="อีเมล" icon={<Mail className="w-4 h-4" />}>
             <input
               type="email"
-              value={form.email}
+              value={form.email || ''}
               onChange={(e) => change('email', e.target.value)}
-              required
               className={inputCls}
             />
           </Field>

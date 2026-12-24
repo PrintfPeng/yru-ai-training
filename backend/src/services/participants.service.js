@@ -61,26 +61,40 @@ export async function findParticipantByPhoneAndActivity(phone, activitySlug) {
 
 /**
  * Upsert participant on a specific connection (or the pool by default).
- * Single source of truth for the "find-by-email → update or insert" pattern.
+ * Single source of truth for the "find → update or insert" pattern. A person is
+ * recognised by email; without one, by the same phone AND the same name (a
+ * phone alone may be shared, e.g. a parent registering several children).
  * ALWAYS normalizes phone before writing so downstream verify-by-phone works.
  * Returns the participant id (the row is guaranteed to exist after this call).
  */
 export async function upsertParticipantOnConn(conn, input) {
   const phone = normalizePhone(input.phone);
-  const [existing] = await conn.query(
-    'SELECT id FROM participants WHERE email = ? LIMIT 1',
-    [input.email]
-  );
+  const email = input.email || null;
+  let existing = [];
+  if (email) {
+    [existing] = await conn.query('SELECT id FROM participants WHERE email = ? LIMIT 1', [email]);
+  }
+  if (!existing[0]) {
+    // With an email, only adopt a record that has none yet.
+    [existing] = await conn.query(
+      `SELECT id FROM participants
+        WHERE phone = ? AND first_name = ? AND last_name = ?
+          ${email ? 'AND email IS NULL' : ''}
+        ORDER BY id LIMIT 1`,
+      [phone, input.first_name, input.last_name]
+    );
+  }
   if (existing[0]) {
     // The record is shared by all of this person's courses: a form that doesn't
-    // ask for prefix/organization/position must not erase the saved ones.
+    // ask for prefix/email/organization/position must not erase the saved ones.
     await conn.query(
       `UPDATE participants
           SET prefix = COALESCE(?, prefix), first_name = ?, last_name = ?, phone = ?,
+              email = COALESCE(?, email),
               organization = COALESCE(?, organization), position = COALESCE(?, position)
         WHERE id = ?`,
       [
-        input.prefix ?? null, input.first_name, input.last_name, phone,
+        input.prefix ?? null, input.first_name, input.last_name, phone, email,
         input.organization ?? null, input.position ?? null,
         existing[0].id,
       ]
@@ -92,7 +106,7 @@ export async function upsertParticipantOnConn(conn, input) {
        (prefix, first_name, last_name, email, phone, organization, position)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [
-      input.prefix ?? null, input.first_name, input.last_name, input.email, phone,
+      input.prefix ?? null, input.first_name, input.last_name, email, phone,
       input.organization ?? null, input.position ?? null,
     ]
   );

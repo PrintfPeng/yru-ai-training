@@ -76,7 +76,7 @@ export const publicVerifyPhone = asyncHandler(async (req, res) => {
         organization: p.organization,
         position: p.position,
         phone_last4: p.phone.slice(-4),
-        email_masked: p.email.replace(/^(.).*(@.*)$/, '$1***$2'),
+        email_masked: p.email ? p.email.replace(/^(.).*(@.*)$/, '$1***$2') : null,
         registration_id: p.registration_id,
         registration_status: p.registration_status,
         // Present only when the assessment was already submitted → UI can

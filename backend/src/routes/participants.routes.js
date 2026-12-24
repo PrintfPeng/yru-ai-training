@@ -17,7 +17,9 @@ const idParam = z.object({ id: z.coerce.number().int().positive() });
 const updateBody = z.object({
   first_name:   z.string().min(1).max(100).optional(),
   last_name:    z.string().min(1).max(100).optional(),
-  email:        z.string().email().max(150).optional(),
+  // blank clears it
+  email:        z.preprocess((v) => (typeof v === 'string' && !v.trim() ? null : v),
+                  z.string().email().max(150).nullable().optional()),
   phone:        z.string().min(9).max(20).optional(),
   organization: z.string().max(255).nullable().optional(),
   position:     z.string().max(150).nullable().optional(),
