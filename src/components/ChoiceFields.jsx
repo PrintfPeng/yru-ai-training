@@ -6,10 +6,11 @@ import React, { useState } from 'react';
 //   - an option listed in `textOptions` (indexes into `options`), e.g.
 //     "เคย [ปี 2567]" → stored as "เคย ปี 2567" (option, space, typed text)
 //   - the "other" choice (`allowOther`, worded by `otherLabel`) → stored as the
-//     typed text alone
+//     typed text alone. Only in forms saved before the editor dropped it: it
+//     still works there, and otherToOption converts it when the form is edited.
 // A chosen text box must be filled in (see hasMissingText).
 
-export const DEFAULT_OTHER_LABEL = 'อื่นๆ (ระบุ)';
+const DEFAULT_OTHER_LABEL = 'อื่นๆ (ระบุ)';
 const CHOICE_TYPES = ['multiple_choice', 'checkboxes', 'dropdown'];
 const OTHER = 'other';
 
@@ -19,11 +20,20 @@ export const isChoiceType = (type) => CHOICE_TYPES.includes(type);
 // into editor state. Dropped when the type isn't a choice.
 export const choiceSettings = (q) => {
   if (!isChoiceType(q.type)) return {};
-  const label = (q.otherLabel || '').trim();
   const textOptions = (q.textOptions || []).filter((i) => i < (q.options || []).length);
+  return textOptions.length ? { textOptions } : {};
+};
+
+// Saved field with "other" → the same field with it as an ordinary last option
+// that has a text box, so the editor shows it like any other option.
+export const otherToOption = (field) => {
+  if (!field.allowOther || !isChoiceType(field.type)) return field;
+  const { allowOther, otherLabel, ...rest } = field;
+  const options = field.options || [];
   return {
-    ...(q.allowOther ? { allowOther: true, ...(label ? { otherLabel: label } : {}) } : {}),
-    ...(textOptions.length ? { textOptions } : {}),
+    ...rest,
+    options: [...options, otherLabel?.trim() || DEFAULT_OTHER_LABEL],
+    textOptions: [...(field.textOptions || []), options.length],
   };
 };
 

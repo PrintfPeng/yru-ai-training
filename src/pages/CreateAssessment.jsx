@@ -16,7 +16,7 @@ import {
 import { createPortal } from 'react-dom';
 import DynamicFormBuilder from '../components/DynamicFormBuilder';
 import AssessmentResponses from '../components/AssessmentResponses';
-import { choiceSettings } from '../components/ChoiceFields';
+import { choiceSettings, otherToOption } from '../components/ChoiceFields';
 import CertificateEditor, { DEFAULT_ELEMENTS } from '../components/CertificateEditor';
 import { ScaledCert, SAMPLE_SUBSTITUTIONS } from '../components/CertificateRenderer';
 import { activitiesApi, assessmentsApi, certificatesApi, ApiError } from '../api';
@@ -122,7 +122,7 @@ const CreateAssessment = ({ activity: presetActivity, embedded = false }) => {
         }));
         // Rebuild questions from form_schema.fields
         const fields = existing.form_schema?.fields || [];
-        setQuestions(fields.map((f) => ({
+        setQuestions(fields.map(otherToOption).map((f) => ({
           id: f.id,
           type: f.type,
           question: f.label,

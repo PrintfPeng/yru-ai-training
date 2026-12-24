@@ -1,5 +1,5 @@
 import React from 'react';
-import { choiceSettings } from './ChoiceFields';
+import { choiceSettings, otherToOption } from './ChoiceFields';
 import { Check, Lock, Users, X } from 'lucide-react';
 import DynamicFormBuilder, { CORE_FIELDS, applyCoreRules, makeRegistrationDefaults } from './DynamicFormBuilder';
 
@@ -36,7 +36,7 @@ export const schemaToEditorState = (activity) => {
 
   let questions;
   if (fields && fields.length) {
-    questions = fields.map((f, i) => applyCoreRules({
+    questions = fields.map(otherToOption).map((f, i) => applyCoreRules({
       id: `${Date.now()}_${i}_${Math.random()}`,
       type: f.type,
       question: f.label,

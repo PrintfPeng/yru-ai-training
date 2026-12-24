@@ -262,10 +262,12 @@ const baseOption = (f, v) => {
     f.textOptions.includes(i) && v.startsWith(`${String(o).trim()} `)) ?? v;
 };
 
+// An option with a text box ("อื่นๆ ...") may sit beside the scores.
 const isNumericScale = (f) =>
   SCALE_TYPES.includes(f.type) &&
-  Array.isArray(f.options) && f.options.length > 0 &&
-  f.options.every((o) => labelScore(o) !== null);
+  Array.isArray(f.options) &&
+  f.options.some((o) => labelScore(o) !== null) &&
+  f.options.every((o, i) => labelScore(o) !== null || !!f.textOptions?.includes(i));
 
 /**
  * Admin: delete one person's assessment response. With `withCertificate`, the
@@ -401,7 +403,7 @@ export async function getResponseSummary(assessmentId) {
       for (const data of responses) {
         const v = baseOption(f, data?.[f.id]);
         // Typed "other" text is not a score, even if it contains a Likert word.
-        if (f.allowOther && !f.options.includes(v)) continue;
+        if ((f.allowOther || f.textOptions?.length) && !f.options.includes(v)) continue;
         const n = labelScore(v);
         if (n !== null) { sum += n; count += 1; }
       }
