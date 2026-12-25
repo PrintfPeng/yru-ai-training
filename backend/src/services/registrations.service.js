@@ -41,22 +41,23 @@ const parseJson = (d) => {
 
 const NAME_KEYS = new Set(['prefix', 'first_name', 'last_name']);
 
+// Label asks for a school / organization name: "5. ชื่อโรงเรียน", "ชื่อหน่วยงาน",
+// "ชื่อโรงเรียน หรือ หน่วยงาน"… Whole-label match (ignoring numbering, spaces and
+// a trailing *) so "ประเภทหน่วยงาน" or "ที่อยู่โรงเรียน" don't count.
+// Keep in sync with isOrgQuestion in src/components/DynamicFormBuilder.jsx.
+const ORG_LABEL = /^(?:[\d๐-๙]+[.)])*(?:ชื่อ)?(?:โรงเรียน|หน่วยงาน)(?:(?:หรือ|\/)(?:ชื่อ)?(?:โรงเรียน|หน่วยงาน))?\*?$/;
+const isOrgField = (f) =>
+  f.key === 'organization' || ORG_LABEL.test(String(f.label || '').replace(/\s+/g, ''));
+
 /**
  * Columns to append after the name on the public registrant card, in form
- * order. Driven by each field's `showInPublicList` flag (set by the admin).
- * Backward compatible: a schema with no flags at all shows only the core
- * `organization` field, or a custom field labelled
- * "ชื่อโรงเรียน หรือ หน่วยงาน" / "หน่วยงาน" (exact label match — no fuzzy
- * .includes that would grab "ประเภทสถานศึกษา").
+ * order. Each field's `showInPublicList` flag (set by the admin) decides; a
+ * field without a flag shows only if it is the school / organization name.
  */
 function publicListColumns(fields) {
-  const nonName = fields.filter((f) => f.key && !NAME_KEYS.has(f.key));
-  const hasFlag = nonName.some((f) => typeof f.showInPublicList === 'boolean');
-  if (hasFlag) return nonName.filter((f) => f.showInPublicList === true);
-  return nonName.filter((f) => {
-    if (f.key === 'organization') return true; // whatever the admin renamed the label to
-    const l = String(f.label || '').trim();
-    return l === 'ชื่อโรงเรียน หรือ หน่วยงาน' || l === 'หน่วยงาน';
+  return fields.filter((f) => {
+    if (!f.key || NAME_KEYS.has(f.key)) return false;
+    return typeof f.showInPublicList === 'boolean' ? f.showInPublicList : isOrgField(f);
   });
 }
 

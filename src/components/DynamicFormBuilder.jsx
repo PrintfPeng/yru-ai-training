@@ -53,6 +53,13 @@ export const CORE_FIELDS = [
   { key: 'organization', label: 'โรงเรียน / หน่วยงาน' },
 ];
 
+// School / organization name question: shown in the public registrant list
+// unless the admin unticks it. Keep in sync with isOrgField in
+// backend/src/services/registrations.service.js.
+const ORG_LABEL = /^(?:[\d๐-๙]+[.)])*(?:ชื่อ)?(?:โรงเรียน|หน่วยงาน)(?:(?:หรือ|\/)(?:ชื่อ)?(?:โรงเรียน|หน่วยงาน))?\*?$/;
+const isOrgQuestion = (q) =>
+  q.key === 'organization' || ORG_LABEL.test(String(q.question || '').replace(/\s+/g, ''));
+
 const coreField = (key) => CORE_FIELDS.find((c) => c.key === key);
 
 export const applyCoreRules = (q) => {
@@ -136,9 +143,9 @@ const DynamicFormBuilder = ({
     });
 
   const addQuestion = () => {
-    // An explicit "not public" flag: without any flag the public list falls back
-    // to guessing columns from the label (old forms).
-    const q = { ...makeEmptyQuestion(), ...(publicListToggle ? { showInPublicList: false } : {}) };
+    // No showInPublicList flag until the admin touches the checkbox: unflagged
+    // questions are public only when they ask for the school / organization.
+    const q = makeEmptyQuestion();
     setExpanded((prev) => new Set(prev).add(q.id));
     onChange([...questions, q]);
   };
@@ -454,7 +461,7 @@ const QuestionEditor = ({
                 <label className="flex items-center gap-2 text-[15px] text-slate-700 dark:text-yrugray-300 cursor-pointer select-none">
                   <input
                     type="checkbox"
-                    checked={!!question.showInPublicList}
+                    checked={question.showInPublicList ?? isOrgQuestion(question)}
                     onChange={(e) => onUpdate({ showInPublicList: e.target.checked })}
                     className="w-4 h-4 accent-yrupink-500"
                   />
