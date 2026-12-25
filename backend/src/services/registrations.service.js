@@ -44,8 +44,9 @@ const NAME_KEYS = new Set(['prefix', 'first_name', 'last_name']);
 /**
  * Columns to append after the name on the public registrant card, in form
  * order. Driven by each field's `showInPublicList` flag (set by the admin).
- * Backward compatible: a schema with no flags at all shows only the
- * "ชื่อโรงเรียน หรือ หน่วยงาน" / "หน่วยงาน" field (exact label match — no fuzzy
+ * Backward compatible: a schema with no flags at all shows only the core
+ * `organization` field, or a custom field labelled
+ * "ชื่อโรงเรียน หรือ หน่วยงาน" / "หน่วยงาน" (exact label match — no fuzzy
  * .includes that would grab "ประเภทสถานศึกษา").
  */
 function publicListColumns(fields) {
@@ -53,6 +54,7 @@ function publicListColumns(fields) {
   const hasFlag = nonName.some((f) => typeof f.showInPublicList === 'boolean');
   if (hasFlag) return nonName.filter((f) => f.showInPublicList === true);
   return nonName.filter((f) => {
+    if (f.key === 'organization') return true; // whatever the admin renamed the label to
     const l = String(f.label || '').trim();
     return l === 'ชื่อโรงเรียน หรือ หน่วยงาน' || l === 'หน่วยงาน';
   });
