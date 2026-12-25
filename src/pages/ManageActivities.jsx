@@ -21,6 +21,7 @@ import {
   ClipboardCheck,
   BarChart3,
   CheckCircle2,
+  Link2,
 } from 'lucide-react';
 import ActivityRegistrants from './ActivityRegistrants';
 import CreateAssessment from './CreateAssessment';
@@ -33,6 +34,7 @@ import { activitiesApi } from '../api';
 import { formatThaiDate, toDateInputValue, toDateTimeInputValue, toBE } from '../utils/thaiDate';
 import { useToast } from '../contexts/ToastContext';
 import { errorMessage } from '../utils/errorMessage';
+import { coursePublicUrl } from '../utils/courseUrl';
 
 // Map API status enum ⇄ Thai label used in the UI chip filter
 const STATUS_LABEL = {
@@ -441,6 +443,23 @@ const ActivityCard = ({ activity, onOpen }) => {
 
 const ActivityDetailPanel = ({ activity, onBack, onEdit, onDelete, onReload }) => {
   const [tab, setTab] = useState(() => readDetailTabFromUrl());
+  const toast = useToast();
+
+  const copyLink = async () => {
+    const url = coursePublicUrl(activity.id);
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      toast.error(`คัดลอกลิงก์ไม่สำเร็จ — ลิงก์คือ ${url}`, { title: 'ผิดพลาด' });
+      return;
+    }
+    // The public site only lists these two statuses.
+    if (['เปิดรับสมัคร', 'เปิดทำแบบประเมิน'].includes(activity.status)) {
+      toast.success(url, { title: 'คัดลอกลิงก์แล้ว' });
+    } else {
+      toast.info(`${url} — หลักสูตรนี้ยังไม่แสดงบนหน้าเว็บ คนที่เปิดลิงก์จะเห็นหน้ารวมหลักสูตรแทน`, { title: 'คัดลอกลิงก์แล้ว' });
+    }
+  };
 
   // Keep the active sub-tab in the URL (?ctab=) so refresh reopens it.
   useEffect(() => {
@@ -481,6 +500,14 @@ const ActivityDetailPanel = ({ activity, onBack, onEdit, onDelete, onReload }) =
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={copyLink}
+            title={coursePublicUrl(activity.id)}
+            className="px-4 py-2.5 rounded-xl bg-white dark:bg-yrugray-900 border border-slate-200 dark:border-yrugray-800 text-slate-700 dark:text-yrugray-300 hover:text-slate-900 dark:hover:text-white text-xs font-semibold flex items-center gap-2 transition-colors shadow-xs"
+          >
+            <Link2 className="w-4 h-4" />
+            คัดลอกลิงก์
+          </button>
           <button
             onClick={onReload}
             title="รีเฟรช"

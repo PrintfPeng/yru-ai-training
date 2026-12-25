@@ -5,6 +5,7 @@ import Navbar from '../components/Navbar';
 import PageBack from '../components/PageBack';
 import Breadcrumb from '../components/Breadcrumb';
 import { activitiesApi, categoriesApi } from '../api';
+import { coursePath, findCourseFromUrl, hasCourseInUrl } from '../utils/courseUrl';
 import { formatThaiDate, durationText, registrationWindowState } from '../utils/thaiDate';
 
 // Registration-status chip for a card, based on the real-time window state.
@@ -38,10 +39,16 @@ const normalizeRow = (r) => ({
   raw: r,
 });
 
-// Read ?a=<slug> so refresh on the detail view keeps the user there.
-const readSlugFromUrl = () => {
-  if (typeof window === 'undefined') return null;
-  return new URLSearchParams(window.location.search).get('a');
+// Current URL rewritten for one course (/c/<id>) or, with null, for the list.
+const urlFor = (activity, cat) => {
+  const params = new URLSearchParams(window.location.search);
+  ['a', 'view', 'cat'].forEach((k) => params.delete(k));
+  if (!activity) {
+    params.set('view', 'training');
+    if (cat) params.set('cat', cat);
+  }
+  const qs = params.toString();
+  return (activity ? coursePath(activity.id) : '/') + (qs ? `?${qs}` : '') + window.location.hash;
 };
 
 // ?cat=<category slug> — the shareable per-category link.
@@ -76,27 +83,18 @@ const TrainingActivity = ({ onBack, onNavigate, isAdmin }) => {
     return () => { cancelled = true; };
   }, []);
 
-  // Mirror selectedActivity to the URL via ?a=<slug> so F5 stays on the
-  // detail page and the browser Back button pops back to the grid.
+  // Mirror selectedActivity to the URL (/c/<id>) so F5 stays on the detail
+  // page and the browser Back button pops back to the grid.
   const setSelectedAndSync = useCallback((activity) => {
     setSelectedActivity(activity);
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    if (activity?.slug) params.set('a', activity.slug);
-    else params.delete('a');
-    const qs = params.toString();
-    const next = window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash;
-    window.history.pushState({ a: activity?.slug || null }, '', next);
-  }, []);
+    window.history.pushState({}, '', urlFor(activity, catSlug));
+  }, [catSlug]);
 
   // On browser Back/Forward, re-sync local state from the URL.
   useEffect(() => {
     const onPop = () => {
       setCatSlug(readCatFromUrl());
-      const slug = readSlugFromUrl();
-      if (!slug) { setSelectedActivity(null); return; }
-      const found = activities.find((a) => a.slug === slug);
-      if (found) setSelectedActivity(found);
+      setSelectedActivity(findCourseFromUrl(activities) || null);
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -112,10 +110,12 @@ const TrainingActivity = ({ onBack, onNavigate, isAdmin }) => {
         if (cancelled) return;
         const mapped = [...(pub || []), ...(assess || [])].map(normalizeRow);
         setActivities(mapped);
-        const slug = readSlugFromUrl();
-        if (slug) {
-          const found = mapped.find((a) => a.slug === slug);
-          if (found) setSelectedActivity(found);
+        if (hasCourseInUrl()) {
+          // Old links become the short one in the address bar; a course that is
+          // hidden or deleted falls back to the list.
+          const found = findCourseFromUrl(mapped) || null;
+          setSelectedActivity(found);
+          window.history.replaceState({}, '', urlFor(found, readCatFromUrl()));
         }
       })
       .catch((e) => !cancelled && setLoadError(e))

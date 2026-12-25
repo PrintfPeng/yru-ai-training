@@ -15,6 +15,7 @@ import CertificateDownload from './pages/CertificateDownload';
 import MyCertificates from './pages/MyCertificates';
 import Contact from './pages/Contact';
 import { authApi } from './api';
+import { isCoursePath } from './utils/courseUrl';
 
 // Detect scanned QR: URL like /?e=<activityId>
 const readEventFromUrl = () => {
@@ -35,6 +36,7 @@ const readVerifyFromUrl = () => {
 const ALL_VIEWS = ['home', 'training', 'services', 'certificates', 'contact', 'admin', 'dashboard'];
 const readViewFromUrl = () => {
   if (typeof window === 'undefined') return 'home';
+  if (isCoursePath()) return 'training'; // /c/<id>
   const v = new URLSearchParams(window.location.search).get('view');
   return ALL_VIEWS.includes(v) ? v : 'home';
 };
@@ -69,23 +71,26 @@ function App() {
 
   // Mirror state → URL on every change so refresh (F5) restores the exact page,
   // and the Back button walks the history. The trainee flow owns the URL via
-  // ?e=<slug>; otherwise ?view=<view> (home = no param). Other params (?a, ?tab)
-  // are preserved untouched.
+  // ?e=<slug>; otherwise ?view=<view> (home = no param). A course page is
+  // /c/<id> with no ?view; leaving it returns to the root path. Other params
+  // (?a, ?tab) are preserved untouched.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
+    const onCourse = isCoursePath() && !eventState && currentView === 'training';
     if (eventState) {
       params.set('e', eventState.activityId);
       params.delete('view');
     } else {
       params.delete('e');
-      if (currentView !== 'home') params.set('view', currentView);
+      if (currentView !== 'home' && !onCourse) params.set('view', currentView);
       else params.delete('view');
     }
     // ?cat=<slug> (category filter) only means something on the training page.
     if (eventState || currentView !== 'training') params.delete('cat');
     const qs = params.toString();
-    const next = window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash;
+    const path = isCoursePath() && !onCourse ? '/' : window.location.pathname;
+    const next = path + (qs ? `?${qs}` : '') + window.location.hash;
     if (next !== window.location.pathname + window.location.search + window.location.hash) {
       window.history.pushState({ view: currentView }, '', next);
     }
