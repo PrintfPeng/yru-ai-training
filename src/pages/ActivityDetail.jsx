@@ -448,10 +448,10 @@ const ActivityDetail = ({ activity: initialActivity, onBack, onNavigate, isAdmin
                       <span className="w-6 h-6 rounded-full bg-yrupink-500/10 text-yrupink-600 dark:text-yrupink-400 text-xs font-semibold flex items-center justify-center shrink-0">
                         {i + 1}
                       </span>
-                      <span className="truncate min-w-0">
-                        <span className="font-medium">{r.first_name} {r.last_name}</span>
+                      <span className="min-w-0 break-words">
+                        <span className="block font-medium">{r.first_name} {r.last_name}</span>
                         {Array.isArray(r.extras) && r.extras.length > 0 && (
-                          <span className="text-gray-500 dark:text-yrugray-400"> · {r.extras.join(' · ')}</span>
+                          <span className="block text-xs text-gray-500 dark:text-yrugray-400 mt-0.5">{r.extras.join(' · ')}</span>
                         )}
                       </span>
                     </li>
